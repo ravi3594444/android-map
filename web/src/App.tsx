@@ -74,41 +74,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* Clean White Floating Pill Navbar */}
-      <header className="fixed inset-x-0 top-0 z-50 px-4 pt-3.5 sm:px-6">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between rounded-full bg-white/95 px-3.5 py-2 shadow-[0_10px_30px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/5 backdrop-blur-xl sm:px-5">
-          <a href="#top" className="flex items-center gap-2.5">
-            <QuickMapRadarEmblem />
-            <span className="font-manrope text-base font-bold tracking-tight text-slate-950">
-              Quick Map
-            </span>
-          </a>
-
-          <div className="hidden items-center gap-7 font-lato text-sm font-medium text-slate-700 md:flex">
-            <a href="#app-preview" className="transition hover:text-emerald-600">
-              How It Works
-            </a>
-            <a href="#capabilities" className="transition hover:text-emerald-600">
-              Features
-            </a>
-            <a href="#community-globe" className="transition hover:text-emerald-600">
-              Global Stories
-            </a>
-            <a href="#download-apk" className="transition hover:text-emerald-600">
-              Privacy & APK
-            </a>
-          </div>
-
-          <a
-            href={apkDownloadHref}
-            className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 font-manrope text-xs font-bold text-white shadow-xs transition hover:bg-emerald-600"
-          >
-            <Download className="size-3.5" />
-            Get APK
-          </a>
-        </nav>
-      </header>
-
       <main>
         {/* 1. Sunlit Bright-Green Field & Blue Sky Hero with 35% Overlapped Giant Manrope Thin "Stay Connected" */}
         <HeroMeadow apkUrl={apkDownloadHref} releaseLabel={liveReleaseLabel} />
