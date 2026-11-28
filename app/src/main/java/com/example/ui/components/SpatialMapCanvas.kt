@@ -38,9 +38,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,13 +60,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.example.BuildConfig
 import com.example.data.model.CoPilotMapPin
 import com.example.data.model.ConnectedFriend
@@ -125,23 +130,59 @@ fun SpatialMapCanvas(
     onSelectCoPilotPin: (CoPilotMapPin) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    if (isRealMapsKeyConfigured()) {
-        GoogleMapsSpatialEngine(
-            telemetry = telemetry,
-            mapState = mapState,
-            friends = friends,
-            devices = devices,
-            selectedDeviceId = selectedDeviceId,
-            thisPhoneDeviceId = thisPhoneDeviceId,
-            meetupOrigins = meetupOrigins,
-            meetupResult = meetupResult,
-            bottomContentPadding = bottomContentPadding,
-            onSelectFriend = onSelectFriend,
-            onSelectDevice = onSelectDevice,
-            onMapLongClickSetDestination = onMapLongClickSetDestination,
-            onSelectCoPilotPin = onSelectCoPilotPin,
-            modifier = modifier
-        )
+    val hasGoogleKey = remember { isRealMapsKeyConfigured() }
+    var useFreeTileFallback by remember(hasGoogleKey) { mutableStateOf(!hasGoogleKey) }
+    var googleMapLoaded by remember(hasGoogleKey) { mutableStateOf(false) }
+
+    // Watchdog: if Google Maps fails to load tiles (rate-limit, quota, restricted key, or offline),
+    // automatically fail over to CARTO Voyager -> OpenStreetMap -> CARTO Light!
+    LaunchedEffect(hasGoogleKey, useFreeTileFallback, googleMapLoaded) {
+        if (hasGoogleKey && !useFreeTileFallback && !googleMapLoaded) {
+            delay(8_000L)
+            if (!googleMapLoaded) {
+                useFreeTileFallback = true
+            }
+        }
+    }
+
+    if (hasGoogleKey && !useFreeTileFallback) {
+        Box(modifier = modifier.fillMaxSize()) {
+            GoogleMapsSpatialEngine(
+                telemetry = telemetry,
+                mapState = mapState,
+                friends = friends,
+                devices = devices,
+                selectedDeviceId = selectedDeviceId,
+                thisPhoneDeviceId = thisPhoneDeviceId,
+                meetupOrigins = meetupOrigins,
+                meetupResult = meetupResult,
+                bottomContentPadding = bottomContentPadding,
+                onSelectFriend = onSelectFriend,
+                onSelectDevice = onSelectDevice,
+                onMapLongClickSetDestination = onMapLongClickSetDestination,
+                onSelectCoPilotPin = onSelectCoPilotPin,
+                onMapLoaded = { googleMapLoaded = true },
+                modifier = Modifier.fillMaxSize()
+            )
+            // Compact 1-tap switch to free CARTO / OpenStreetMap street tiles anytime
+            Surface(
+                color = PureWhite.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(50),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = bottomContentPadding + 10.dp)
+                    .clickable { useFreeTileFallback = true }
+            ) {
+                Text(
+                    text = "Google Maps · Switch to OSM",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MainTextLight.copy(alpha = 0.78f),
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
     } else {
         TacticalPerspectiveMapEngine(
             telemetry = telemetry,
@@ -153,6 +194,11 @@ fun SpatialMapCanvas(
             meetupOrigins = meetupOrigins,
             meetupResult = meetupResult,
             bottomContentPadding = bottomContentPadding,
+            canRetryGoogleMaps = hasGoogleKey,
+            onRetryGoogleMaps = {
+                googleMapLoaded = false
+                useFreeTileFallback = false
+            },
             onSelectFriend = onSelectFriend,
             onSelectDevice = onSelectDevice,
             onMapLongClickSetDestination = onMapLongClickSetDestination,
@@ -177,6 +223,7 @@ private fun GoogleMapsSpatialEngine(
     onSelectDevice: (TrackedDevice) -> Unit,
     onMapLongClickSetDestination: (Double, Double) -> Unit,
     onSelectCoPilotPin: (CoPilotMapPin) -> Unit,
+    onMapLoaded: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val initialLatLng = remember { LatLng(telemetry.latitude, telemetry.longitude) }
@@ -247,6 +294,7 @@ private fun GoogleMapsSpatialEngine(
         properties = mapProperties,
         uiSettings = uiSettings,
         contentPadding = PaddingValues(top = 72.dp, bottom = bottomContentPadding),
+        onMapLoaded = onMapLoaded,
         onMapLongClick = { latLng ->
             onMapLongClickSetDestination(latLng.latitude, latLng.longitude)
         }
@@ -399,12 +447,18 @@ private fun TacticalPerspectiveMapEngine(
     meetupOrigins: List<MeetupOriginPoint>,
     meetupResult: MeetupCalculationResult?,
     bottomContentPadding: Dp,
+    canRetryGoogleMaps: Boolean = false,
+    onRetryGoogleMaps: () -> Unit = {},
     onSelectFriend: (ConnectedFriend) -> Unit,
     onSelectDevice: (TrackedDevice) -> Unit,
     onMapLongClickSetDestination: (Double, Double) -> Unit,
     onSelectCoPilotPin: (CoPilotMapPin) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val tileRepository = remember(context) { SlippyTileRepository(context) }
+    val tileRevision by tileRepository.tileRevision.collectAsState()
+    val activeTileProvider by tileRepository.activeProvider.collectAsState()
     var centerLat by remember { mutableDoubleStateOf(telemetry.latitude) }
     var centerLng by remember { mutableDoubleStateOf(telemetry.longitude) }
     var zoomLevel by remember { mutableFloatStateOf(14.2f) }
@@ -608,23 +662,59 @@ private fun TacticalPerspectiveMapEngine(
         val smoothMyLng by animateFloatAsState(telemetry.longitude.toFloat(), spring(stiffness = Spring.StiffnessLow), label = "my_lng")
         val myOffset = project(smoothMyLat.toDouble(), smoothMyLng.toDouble())
 
+        val tileZoom = zoomLevel.roundToInt().coerceIn(4, 18)
+        val visibleTiles = remember(centerLat, centerLng, tileZoom) {
+            SlippyTileMath.visibleTiles(
+                centerLat = centerLat,
+                centerLng = centerLng,
+                zoom = tileZoom,
+                radiusX = 2,
+                radiusY = 3
+            )
+        }
+
+        // Resolve currently loaded live CARTO / OpenStreetMap tiles (re-evaluated as tileRevision bumps)
+        val resolvedTiles = remember(visibleTiles, tileRevision) {
+            visibleTiles.mapNotNull { coord ->
+                tileRepository.getOrRequestTile(coord)?.let { bmp -> coord to bmp }
+            }
+        }
+        val hasLiveStreetTiles = resolvedTiles.isNotEmpty()
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+
+            // 0. Real multi-provider street map tiles (CARTO Voyager -> OpenStreetMap -> CARTO Light)
+            if (hasLiveStreetTiles) {
+                resolvedTiles.forEach { (coord, bmp) ->
+                    val topLeft = project(coord.northLat, coord.westLng)
+                    val bottomRight = project(coord.southLat, coord.eastLng)
+                    val drawW = (bottomRight.x - topLeft.x).roundToInt().coerceAtLeast(1) + 2
+                    val drawH = (bottomRight.y - topLeft.y).roundToInt().coerceAtLeast(1) + 2
+                    if (bottomRight.x >= -64f && topLeft.x <= w + 64f && bottomRight.y >= -64f && topLeft.y <= h + 64f) {
+                        drawImage(
+                            image = bmp,
+                            dstOffset = IntOffset(topLeft.x.roundToInt() - 1, topLeft.y.roundToInt() - 1),
+                            dstSize = IntSize(drawW, drawH)
+                        )
+                    }
+                }
+            }
 
             // 1. Atmospheric 3D horizon sky wash (completely flat in 2D mode; rich depth as tilt rises)
             if (tiltFactor > 0.05f) {
                 val horizonHeight = h * (0.14f + tiltFactor * 0.20f)
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(horizonColor.copy(alpha = 0.55f + tiltFactor * 0.45f), landColor),
+                        colors = listOf(horizonColor.copy(alpha = 0.65f + tiltFactor * 0.30f), Color.Transparent),
                         endY = horizonHeight
                     ),
                     size = Size(w, horizonHeight)
                 )
             }
 
-            // World-anchored tile/grid granularity based on zoom
+            // World-anchored tile/grid granularity based on zoom (offline procedural fallback only when no tiles loaded)
             val gridStepDeg = when {
                 zoomLevel < 6.5f -> 4.0
                 zoomLevel < 9.5f -> 0.5
@@ -647,6 +737,7 @@ private fun TacticalPerspectiveMapEngine(
             val showBuildingsLayer = !isOptimized && zoomLevel >= 10.5f
             val is3dExtruded = mapState.dimensionMode == MapDimensionMode.MODE_3D && tiltFactor > 0.06f
 
+            if (!hasLiveStreetTiles) {
             // 2. Green City Parks + (in Full Detailed) lush tree canopies & park walkways
             for (r in startIdxLat until endIdxLat) {
                 for (c in startIdxLng until endIdxLng) {
@@ -1050,6 +1141,7 @@ private fun TacticalPerspectiveMapEngine(
                     }
                 }
             }
+            } // end offline procedural fallback
 
             // 7. Multi-city meetup converging arcs when active
             meetupResult?.let { calc ->
@@ -1365,6 +1457,51 @@ private fun TacticalPerspectiveMapEngine(
                         .background(ActionBlueLight)
                         .border(2.5.dp, PureWhite, CircleShape)
                 )
+            }
+        }
+
+        // Attribution & 1-tap failover provider switcher (CARTO Voyager <-> OpenStreetMap <-> CARTO Light)
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = bottomContentPadding + 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = PureWhite.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(50),
+                shadowElevation = 2.dp,
+                modifier = Modifier.clickable { tileRepository.cycleProvider() }
+            ) {
+                Text(
+                    text = if (hasLiveStreetTiles) {
+                        "${activeTileProvider.label} · ${activeTileProvider.attribution}"
+                    } else {
+                        "Offline Grid · Tap to retry OSM"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MainTextLight.copy(alpha = 0.80f),
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+            if (canRetryGoogleMaps) {
+                Surface(
+                    color = PureWhite.copy(alpha = 0.90f),
+                    shape = RoundedCornerShape(50),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.clickable(onClick = onRetryGoogleMaps)
+                ) {
+                    Text(
+                        text = "Google",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ActionBlueLight,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
     }

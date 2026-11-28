@@ -4,6 +4,7 @@ import { ArrowDown, Download, MapPin, Radio } from "lucide-react";
 
 interface HeroMeadowProps {
   apkUrl: string;
+  releaseLabel?: string | null;
 }
 
 const GRASS_BLADES = Array.from({ length: 34 }, (_, idx) => {
@@ -21,7 +22,7 @@ const MOTES = Array.from({ length: 14 }, (_, i) => ({
   size: i % 3 === 0 ? 8 : 5,
 }));
 
-export function HeroMeadow({ apkUrl }: HeroMeadowProps) {
+export function HeroMeadow({ apkUrl, releaseLabel }: HeroMeadowProps) {
   const heroRef = React.useRef<HTMLElement | null>(null);
   const titleLayerRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -348,6 +349,13 @@ export function HeroMeadow({ apkUrl }: HeroMeadowProps) {
                 See How It Works
               </a>
             </div>
+
+            {releaseLabel ? (
+              <p className="hero-fade-up mt-3 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/15 px-3.5 py-1 font-lato text-xs font-medium text-emerald-50 backdrop-blur-sm">
+                <span className="size-1.5 rounded-full bg-emerald-300" />
+                {releaseLabel}
+              </p>
+            ) : null}
 
             <a
               href="#app-preview"

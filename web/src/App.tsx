@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   Bluetooth,
   Download,
@@ -13,8 +14,25 @@ import { AppPhoneShowcase } from "./components/AppPhoneShowcase";
 import { TestimonialGlobe } from "./components/TestimonialGlobe";
 import { QUICK_MAP_TESTIMONIALS } from "./data/testimonials";
 
-// Automatically updated by `.github/workflows/build-apk.yml` on every push to main
-const LATEST_APK_URL = "#download-apk";
+// Always resolves directly to the newest GitHub Actions Release APK via Vercel serverless redirect
+const LATEST_APK_URL = "/api/download-apk";
+
+interface ReleaseInfo {
+  ready: boolean;
+  name?: string;
+  fileName?: string;
+  sizeMb?: string | null;
+  publishedAt?: string | null;
+  downloadUrl?: string;
+  statusMessage?: string;
+}
+
+function formatReleaseDate(iso?: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
 
 function QuickMapRadarEmblem() {
   return (
@@ -27,6 +45,31 @@ function QuickMapRadarEmblem() {
 }
 
 export default function App() {
+  const [releaseInfo, setReleaseInfo] = useState<ReleaseInfo | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/latest-release")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: ReleaseInfo | null) => {
+        if (active && data) setReleaseInfo(data);
+      })
+      .catch(() => {
+        // Fallback quietly when running pure local Vite dev without Vercel functions
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const apkDownloadHref = releaseInfo?.downloadUrl || LATEST_APK_URL;
+  const formattedDate = formatReleaseDate(releaseInfo?.publishedAt);
+  const liveReleaseLabel = releaseInfo?.ready
+    ? [releaseInfo.name || "Latest Build", releaseInfo.sizeMb, formattedDate ? `Updated ${formattedDate}` : null]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* Floating Glass Navbar */}
@@ -55,7 +98,7 @@ export default function App() {
           </div>
 
           <a
-            href={LATEST_APK_URL}
+            href={apkDownloadHref}
             className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 font-manrope text-xs font-bold text-white transition hover:bg-emerald-600"
           >
             <Download className="size-3.5" />
@@ -66,7 +109,7 @@ export default function App() {
 
       <main>
         {/* 1. Sunlit Bright-Green Field & Blue Sky Hero with 35% Overlapped Giant Manrope Thin "Stay Connected" */}
-        <HeroMeadow apkUrl={LATEST_APK_URL} />
+        <HeroMeadow apkUrl={apkDownloadHref} releaseLabel={liveReleaseLabel} />
 
         {/* 2. Interactive iPhone Mockup Walking Through Quick Map Features */}
         <AppPhoneShowcase />
@@ -181,19 +224,19 @@ export default function App() {
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-3 sm:min-w-[220px]">
+                <div className="flex flex-col gap-3 sm:min-w-[240px]">
                   <a
-                    href="https://github.com"
-                    target="_blank"
-                    rel="noreferrer"
+                    href={apkDownloadHref}
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 py-3.5 font-manrope text-sm font-bold text-white shadow-lg shadow-emerald-950/40 transition hover:bg-emerald-400"
                   >
                     <Download className="size-4" />
-                    Download Latest APK
+                    {releaseInfo?.ready && releaseInfo.sizeMb
+                      ? `Download Latest APK (${releaseInfo.sizeMb})`
+                      : "Download Latest APK"}
                   </a>
-                  <span className="inline-flex items-center justify-center gap-1.5 font-lato text-xs text-slate-300">
-                    <ShieldCheck className="size-3.5 text-emerald-400" />
-                    Android 7.0+ · Zero-trust privacy
+                  <span className="inline-flex items-center justify-center gap-1.5 text-center font-lato text-xs text-slate-300">
+                    <ShieldCheck className="size-3.5 shrink-0 text-emerald-400" />
+                    {liveReleaseLabel || "Android 7.0+ · Auto-updated on every push"}
                   </span>
                 </div>
               </div>

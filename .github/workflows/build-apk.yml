@@ -7,6 +7,7 @@ on:
       - master
     paths-ignore:
       - 'web/**'
+      - 'api/**'
       - 'vercel.json'
       - '**.md'
   pull_request:
@@ -15,6 +16,7 @@ on:
       - master
     paths-ignore:
       - 'web/**'
+      - 'api/**'
       - 'vercel.json'
       - '**.md'
   workflow_dispatch:
@@ -117,15 +119,16 @@ jobs:
           if-no-files-found: error
 
       - name: Publish latest Release APK to GitHub Releases
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Quick Map Latest Release
+          name: Quick Map Build #${{ github.run_number }}
           body: |
-            Automated **non-debuggable** Android Release APK (`isDebuggable = false`) built from commit `${{ github.sha }}`.
+            Automated **non-debuggable** Android Release APK (`isDebuggable = false`) built from commit `${{ github.sha }}` (Build #${{ github.run_number }}).
 
             - **QuickMap-release.apk**: Production-hardened non-debuggable build ready to install on Android.
+            - Automatically served on the Quick Map landing page via `/api/download-apk`.
           files: dist-apk/QuickMap-release.apk
           make_latest: true
         env:
