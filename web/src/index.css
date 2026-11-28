@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --muted: #eef3fa;
+  --muted-foreground: #526075;
+  --border: #dfe8f3;
+  --ring: #1a73f7;
+  --chart-1: #12a854;
+  --chart-2: #1a73f7;
+  --chart-3: #0ea5e9;
+  --chart-4: #f59e0b;
+  --chart-5: #10b981;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --font-manrope: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-lato: "Lato", system-ui, -apple-system, sans-serif;
+  --font-cursive: "Dancing Script", cursive;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-lato);
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-manrope);
+  }
+}
+
+.font-manrope-thin {
+  font-family: var(--font-manrope);
+  font-weight: 200;
+}
+
+.font-cursive {
+  font-family: var(--font-cursive);
+}
+
+.font-lato {
+  font-family: var(--font-lato);
+}

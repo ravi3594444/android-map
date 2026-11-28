@@ -1,0 +1,132 @@
+name: Build Quick Map Release APK (Non-Debuggable)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - 'web/**'
+      - 'vercel.json'
+      - '**.md'
+  pull_request:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - 'web/**'
+      - 'vercel.json'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-release-apk:
+    name: Build Non-Debuggable Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Prepare .env from GitHub Secrets (Secrets Gradle Plugin)
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          if [ -n "$MAPS_API_KEY" ]; then
+            printf "MAPS_API_KEY=%s\n" "$MAPS_API_KEY" > .env
+          elif [ -f .env.example ]; then
+            echo "::warning::MAPS_API_KEY secret is not set in GitHub Actions; falling back to placeholder (.env.example)."
+            cp .env.example .env
+          else
+            printf "MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY\n" > .env
+          fi
+
+      - name: Prepare release signing keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${{ github.workspace }}/my-upload-key.jks"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            echo "use_custom_secrets=true" >> "$GITHUB_OUTPUT"
+          elif [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+            # Re-alias the existing Firebase-registered certificate to 'upload' so assembleRelease
+            # builds a non-debuggable APK with working Google Sign-In until a Play upload key is added.
+            keytool -importkeystore \
+              -srckeystore debug.keystore -srcstorepass android -srcalias androiddebugkey -srckeypass android \
+              -destkeystore "$KEYSTORE_FILE" -deststorepass android -destalias upload -destkeypass android -noprompt
+            echo "use_custom_secrets=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::No release keystore secret or debug.keystore.base64 found."
+            exit 1
+          fi
+
+      - name: Build Non-Debuggable Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          CUSTOM_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          CUSTOM_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.signing.outputs.use_custom_secrets }}" = "true" ]; then
+            export STORE_PASSWORD="$CUSTOM_STORE_PASSWORD"
+            export KEY_PASSWORD="$CUSTOM_KEY_PASSWORD"
+          else
+            export STORE_PASSWORD="android"
+            export KEY_PASSWORD="android"
+          fi
+          gradle :app:assembleRelease --stacktrace --no-daemon
+
+      - name: Prepare Release APK for distribution
+        run: |
+          mkdir -p dist-apk
+          cp app/build/outputs/apk/release/app-release.apk dist-apk/QuickMap-release.apk
+
+      - name: Clean up temporary keystores and .env
+        if: always()
+        run: rm -f debug.keystore my-upload-key.jks .env
+
+      - name: Upload Non-Debuggable Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-map-release-apk-${{ github.run_number }}
+          path: dist-apk/QuickMap-release.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish latest Release APK to GitHub Releases
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Quick Map Latest Release
+          body: |
+            Automated **non-debuggable** Android Release APK (`isDebuggable = false`) built from commit `${{ github.sha }}`.
+
+            - **QuickMap-release.apk**: Production-hardened non-debuggable build ready to install on Android.
+          files: dist-apk/QuickMap-release.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
