@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm --prefix web install",
-  "buildCommand": "npm --prefix web run build",
-  "outputDirectory": "web/dist",
+  "installCommand": "if [ -f web/package.json ]; then npm --prefix web install; elif [ -f ../web/package.json ]; then npm --prefix ../web install; else npm install; fi",
+  "buildCommand": "if [ -f web/package.json ]; then npm --prefix web run build && rm -rf dist && cp -r web/dist dist; elif [ -f ../web/package.json ]; then npm --prefix ../web run build && rm -rf dist && cp -r ../web/dist dist; else npm run build; fi",
+  "outputDirectory": "dist",
   "headers": [
     {
       "source": "/assets/(.*)",

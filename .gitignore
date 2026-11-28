@@ -19,4 +19,6 @@ debug.keystore
 *-debug.log
 web/node_modules
 web/dist
+dist
+backend/dist
 .vercel
