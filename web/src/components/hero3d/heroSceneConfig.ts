@@ -1,7 +1,7 @@
 /**
  * Central locked configuration for the Quick Map 3D WebGL Meadow Hero Scene.
- * All mesh colors, sky palette, camera framing, cloud clusters, hill curvature,
- * dense fine instanced grass tufts, breeze physics, and lighting are defined here.
+ * All mesh colors, bright soft meadow greens, camera framing, cloud clusters,
+ * ultra-dense 7-blade grass tufts, breeze physics, and lighting are defined here.
  */
 
 export interface CloudPuffSpec {
@@ -12,57 +12,43 @@ export interface CloudPuffSpec {
 
 export interface CloudInstanceConfig {
   id: string;
-  /** Normalized horizontal starting offset (-1 to +1 of visible width at cloud depth) */
   startViewportX: number;
-  /** World Y altitude */
   y: number;
-  /** World Z depth (more negative = farther into the sky) */
   z: number;
-  /** Uniform scale multiplier */
   scale: number;
-  /** Slow left-to-right horizontal drift speed in world units per second */
   driftSpeed: number;
-  /** Subtle vertical bob amplitude */
   bobAmplitude: number;
-  /** Subtle vertical bob phase offset */
   bobPhase: number;
-  /** Sculpted cotton/clay overlapping cluster puffs */
   puffs: CloudPuffSpec[];
 }
 
 export const HERO_SCENE_CONFIG = {
   sky: {
-    zenithColor: "#147AF0",
-    midSkyColor: "#3FA6FF",
-    horizonColor: "#AEE0FF",
-    sunGlowColor: "#FFF6D6",
-    fogColor: "#9FD8FF",
-    fogNear: 26,
-    fogFar: 64,
+    zenithColor: "#1B86F8",
+    midSkyColor: "#4FB4FF",
+    horizonColor: "#BDE8FF",
+    sunGlowColor: "#FFF8DB",
   },
   sun: {
     viewportX: 0.66,
     desktopY: 5.95,
     mobileY: 5.65,
     z: -13.5,
-    coreRadius: 1.32,
-    innerHaloRadius: 2.2,
-    outerHaloRadius: 3.6,
-    coreColor: "#FFFBEA",
-    emissiveColor: "#FFE99E",
-    haloColor: "#FFF0B8",
+    coreRadius: 1.34,
+    innerHaloRadius: 2.25,
+    outerHaloRadius: 3.7,
+    coreColor: "#FFFDF0",
+    emissiveColor: "#FFECAA",
+    haloColor: "#FFF3C4",
   },
   lighting: {
-    sunLightColor: "#FFF7E2",
-    sunLightIntensity: 2.35,
+    sunLightColor: "#FFF9E6",
+    sunLightIntensity: 2.4,
     sunLightPosition: [11, 13, 8] as [number, number, number],
-    hemiSkyColor: "#C5E7FF",
-    hemiGroundColor: "#1F7A40",
-    hemiIntensity: 1.3,
-    rimLightColor: "#E0F2FF",
-    rimLightIntensity: 0.55,
-    rimLightPosition: [-10, 6, -6] as [number, number, number],
-    exposure: 1.05,
+    hemiSkyColor: "#CBEAFF",
+    hemiGroundColor: "#58DC6A",
+    hemiIntensity: 1.35,
+    exposure: 1.07,
   },
   camera: {
     desktopFov: 39,
@@ -75,15 +61,14 @@ export const HERO_SCENE_CONFIG = {
     pointerParallaxY: 0.12,
   },
   clouds: {
-    /** Bright clean white on top with crisp airy sky-blue-white soft undersides (never muddy gray) */
     topSunlitColor: "#FFFFFF",
-    warmTintColor: "#FFFDF6",
-    undersideShadowColor: "#D9ECFF",
+    warmTintColor: "#FFFDF7",
+    undersideShadowColor: "#DCF0FF",
     instances: [
       {
         id: "cloud-hero-left",
         startViewportX: -0.68,
-        y: 4.95,
+        y: 5.05,
         z: -11.5,
         scale: 1.18,
         driftSpeed: 0.14,
@@ -102,7 +87,7 @@ export const HERO_SCENE_CONFIG = {
       {
         id: "cloud-mid-right",
         startViewportX: 0.62,
-        y: 3.55,
+        y: 3.65,
         z: -8.6,
         scale: 0.86,
         driftSpeed: 0.18,
@@ -120,7 +105,7 @@ export const HERO_SCENE_CONFIG = {
       {
         id: "cloud-far-center",
         startViewportX: 0.04,
-        y: 5.95,
+        y: 6.0,
         z: -16.2,
         scale: 1.28,
         driftSpeed: 0.09,
@@ -137,7 +122,7 @@ export const HERO_SCENE_CONFIG = {
       {
         id: "cloud-low-left-horizon",
         startViewportX: -0.96,
-        y: 2.75,
+        y: 2.95,
         z: -13.2,
         scale: 0.84,
         driftSpeed: 0.12,
@@ -157,25 +142,29 @@ export const HERO_SCENE_CONFIG = {
     depth: 17,
     segmentsX: 96,
     segmentsZ: 56,
-    crestBaseColor: "#2CB852",
-    midSlopeColor: "#1D9D49",
-    deepForegroundColor: "#128D43",
-    /** Exact hex matching the top of the emerald CTA band directly beneath the canvas */
-    seamlessBottomBlendColor: "#128F44",
+    /** Bright, soft, sunlit pastel-meadow greens */
+    crestBaseColor: "#63E471",
+    midSlopeColor: "#46CF63",
+    deepForegroundColor: "#30BC58",
+    /** Exact hex matching the top of the bright soft-green CTA band below the canvas */
+    seamlessBottomBlendColor: "#2EB957",
   },
   grass: {
-    /** Each GPU instance is a fine 5-blade 3D tuft => 35,000 fine blades on desktop, 21,000 on mobile */
-    bladesPerTuft: 5,
-    desktopTuftCount: 7000,
-    mobileTuftCount: 4200,
-    /** Fine, slender blades (3x finer than spikes) for a soft lush lawn aesthetic */
-    bladeBaseWidth: 0.026,
-    tuftSpreadRadius: 0.11,
-    bladeMinHeight: 0.34,
-    bladeMaxHeight: 0.58,
-    /** Varied lush emerald & sunlit spring greens */
-    rootPalette: ["#107437", "#14803D", "#188B42", "#1C9646"],
-    tipPalette: ["#5EE056", "#76ED5F", "#4CD553", "#8BF36A", "#42CA56"],
+    /** 7 overlapping fine blades per instanced tuft => ~92,000 blades desktop / ~55,000 mobile */
+    bladesPerTuft: 7,
+    desktopMainTuftCount: 11000,
+    mobileMainTuftCount: 6500,
+    /** Extra-dense crest tufts right along the hill ridge for a zero-gap skyline */
+    desktopCrestTuftCount: 2200,
+    mobileCrestTuftCount: 1400,
+    /** Interlocking soft meadow blade width & clump spread eliminate visible ground gaps */
+    bladeBaseWidth: 0.044,
+    tuftSpreadRadius: 0.19,
+    bladeMinHeight: 0.36,
+    bladeMaxHeight: 0.62,
+    /** Bright, soft sunlit spring meadow green palette (root -> tip) */
+    rootPalette: ["#34BE56", "#3EC85C", "#48D263", "#52DC6A"],
+    tipPalette: ["#8CF476", "#A4FA84", "#7CEC6E", "#B6FD90", "#76E872"],
     /** Subtle summer breeze: 10-15 deg tilt, ~3.6s wave cycle rolling left to right */
     breeze: {
       swayPeriodSeconds: 3.6,
@@ -188,19 +177,19 @@ export const HERO_SCENE_CONFIG = {
 } as const;
 
 /**
- * Shared analytical 3D rolling hill height function used by both the 3D terrain mesh
+ * Shared analytical 3D rolling hill height function used by the 3D terrain mesh
  * and all instanced 3D grass tuft roots.
  */
 export function getHillHeight(x: number, z: number): number {
   const gentleRoll =
-    0.34 +
-    0.24 * Math.cos(x * 0.21 + 0.36) -
+    0.38 +
+    0.25 * Math.cos(x * 0.21 + 0.36) -
     0.1 * Math.sin(x * 0.13 - 0.38) -
-    0.0028 * x * x;
+    0.0026 * x * x;
 
   const dz = z - 0.35;
-  const zCrown = -0.046 * dz * dz + 0.052 * z;
-  const microUndulation = 0.05 * Math.sin(x * 0.52 + z * 0.44);
+  const zCrown = -0.044 * dz * dz + 0.052 * z;
+  const microUndulation = 0.045 * Math.sin(x * 0.52 + z * 0.44);
 
   return gentleRoll + zCrown + microUndulation;
 }
