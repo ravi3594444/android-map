@@ -36,9 +36,11 @@ function formatReleaseDate(iso?: string | null): string | null {
 
 function QuickMapRadarEmblem() {
   return (
-    <span className="relative grid size-9 place-items-center rounded-xl bg-white shadow-sm ring-1 ring-slate-900/10">
-      <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600">
-        <span className="size-2.5 rounded-full bg-blue-600 ring-2 ring-white" />
+    <span className="relative grid size-8 place-items-center rounded-full bg-emerald-500/15 ring-1 ring-emerald-500/30">
+      <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 shadow-xs">
+        <span className="grid size-3.5 place-items-center rounded-full bg-white">
+          <span className="size-2 rounded-full bg-blue-600" />
+        </span>
       </span>
     </span>
   );
@@ -72,9 +74,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* Floating Glass Navbar */}
-      <header className="fixed inset-x-0 top-0 z-50 px-4 pt-3 sm:px-6">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between rounded-full border border-white/45 bg-white/75 px-4 py-2 shadow-[0_8px_32px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:px-5">
+      {/* Clean White Floating Pill Navbar */}
+      <header className="fixed inset-x-0 top-0 z-50 px-4 pt-3.5 sm:px-6">
+        <nav className="mx-auto flex max-w-6xl items-center justify-between rounded-full bg-white/95 px-3.5 py-2 shadow-[0_10px_30px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/5 backdrop-blur-xl sm:px-5">
           <a href="#top" className="flex items-center gap-2.5">
             <QuickMapRadarEmblem />
             <span className="font-manrope text-base font-bold tracking-tight text-slate-950">
@@ -99,7 +101,7 @@ export default function App() {
 
           <a
             href={apkDownloadHref}
-            className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 font-manrope text-xs font-bold text-white transition hover:bg-emerald-600"
+            className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 font-manrope text-xs font-bold text-white shadow-xs transition hover:bg-emerald-600"
           >
             <Download className="size-3.5" />
             Get APK
