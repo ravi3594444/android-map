@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 21 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -84,8 +84,19 @@ jobs:
               -destkeystore "$KEYSTORE_FILE" -deststorepass android -destalias upload -destkeypass android -noprompt
             echo "use_custom_secrets=false" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::No release keystore secret or debug.keystore.base64 found."
-            exit 1
+            echo "::notice::No KEYSTORE_BASE64 secret or debug.keystore.base64 found; generating a release signing keystore automatically. Add KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets for persistent signing & Firebase SHA-1 matching."
+            keytool -genkeypair \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=QuickMap, OU=Mobile, O=QuickMap, C=US" \
+              -noprompt
+            echo "use_custom_secrets=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Non-Debuggable Release APK
