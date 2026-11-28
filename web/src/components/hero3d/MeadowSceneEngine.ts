@@ -6,7 +6,7 @@ import {
   type CloudInstanceConfig,
 } from "./heroSceneConfig";
 
-/** Deterministic PRNG so grass & scene layout remain consistent across loads */
+/** Deterministic PRNG so meadow composition stays consistent across loads */
 function createSeededRandom(seed: number) {
   let state = seed >>> 0;
   return () => {
@@ -16,11 +16,10 @@ function createSeededRandom(seed: number) {
 }
 
 /**
- * Builds a lush 3D grass tuft containing 7 fine, softly tapered grass blades fanned
- * organically from anchored roots at y = 0. Interlocking tufts across a jittered 2D
- * grid produce 55,000–92,000 individual 3D grass blades with zero visible ground gaps.
+ * Builds a fine, compact 7-blade 3D meadow grass tuft anchored firmly at y = 0.
+ * Short, silky, softly tapered blades pack tightly over the 3D hill like velvet lawn.
  */
-function createLushGrassTuftGeometry(
+function createVelvetGrassTuftGeometry(
   bladesPerTuft: number,
   baseWidth: number,
   spreadRadius: number,
@@ -35,26 +34,26 @@ function createLushGrassTuftGeometry(
   let vertexOffset = 0;
 
   for (let b = 0; b < bladesPerTuft; b++) {
-    const angle = (b / bladesPerTuft) * Math.PI * 2 + (rand() - 0.5) * 0.55;
-    const dist = b === 0 ? 0.0 : (0.35 + rand() * 0.65) * spreadRadius;
+    const angle = (b / bladesPerTuft) * Math.PI * 2 + (rand() - 0.5) * 0.6;
+    const dist = b === 0 ? 0.0 : (0.32 + rand() * 0.68) * spreadRadius;
     const ox = Math.cos(angle) * dist;
     const oz = Math.sin(angle) * dist;
 
     const yaw = rand() * Math.PI * 2;
     const cosY = Math.cos(yaw);
     const sinY = Math.sin(yaw);
-    const heightScale = 0.76 + rand() * 0.36;
-    const widthScale = 0.85 + rand() * 0.32;
-    const archAmount = 0.09 + rand() * 0.09;
-    const fanLeanX = Math.cos(angle) * (0.045 + rand() * 0.055);
-    const fanLeanZ = Math.sin(angle) * (0.045 + rand() * 0.055);
+    const heightScale = 0.78 + rand() * 0.34;
+    const widthScale = 0.85 + rand() * 0.3;
+    const archAmount = 0.065 + rand() * 0.075;
+    const fanLeanX = Math.cos(angle) * (0.035 + rand() * 0.045);
+    const fanLeanZ = Math.sin(angle) * (0.035 + rand() * 0.045);
 
     const rowStart = vertexOffset;
 
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
       const h = t * heightScale;
-      const halfW = baseWidth * widthScale * 0.5 * Math.pow(1 - t, 0.76);
+      const halfW = baseWidth * widthScale * 0.5 * Math.pow(1 - t, 0.74);
       const arch = t * t * archAmount;
 
       if (i < segments) {
@@ -64,13 +63,13 @@ function createLushGrassTuftGeometry(
         const wlX = ox + lx * cosY - arch * sinY + fanLeanX * t;
         const wlZ = oz + lx * sinY + arch * cosY + fanLeanZ * t;
         positions.push(wlX, h, wlZ);
-        normals.push(-sinY * 0.35, 0.62, cosY * 0.7);
+        normals.push(-sinY * 0.22, 0.86, cosY * 0.46);
         uvs.push(0, t);
 
         const wrX = ox + rx * cosY - arch * sinY + fanLeanX * t;
         const wrZ = oz + rx * sinY + arch * cosY + fanLeanZ * t;
         positions.push(wrX, h, wrZ);
-        normals.push(-sinY * 0.35, 0.62, cosY * 0.7);
+        normals.push(-sinY * 0.22, 0.86, cosY * 0.46);
         uvs.push(1, t);
 
         vertexOffset += 2;
@@ -78,7 +77,7 @@ function createLushGrassTuftGeometry(
         const tipX = ox - arch * sinY + fanLeanX;
         const tipZ = oz + arch * cosY + fanLeanZ;
         positions.push(tipX, h, tipZ);
-        normals.push(-sinY * 0.2, 0.8, cosY * 0.56);
+        normals.push(-sinY * 0.14, 0.92, cosY * 0.36);
         uvs.push(0.5, 1.0);
         vertexOffset += 1;
       }
@@ -107,13 +106,16 @@ function createLushGrassTuftGeometry(
 }
 
 /**
- * Custom GPU-instanced soft bright-green 3D Grass Material:
- * - Bottom roots (uv.y = 0) stay firmly anchored inside the 3D hill
- * - Upper tips sway 10-15 deg in a slow left-to-right rolling summer breeze (~3.6s cycle)
- * - Soft, airy pastel-sunlit meadow green shading with gentle warm backlit tips
+ * Blender-style Soft Velvety Grass Shader:
+ * - Inherits the underlying 3D hill normal (aHillNormal) so directional sunlight sculpts
+ *   smooth warm sunlit highlights and gentle shadowed slopes across the whole meadow
+ * - Smoothly blends near-camera foreground blades toward seamlessBottomBlendColor so
+ *   there is zero abrupt edge into the emerald CTA section below
+ * - Gentle root-anchored summer breeze rippling left -> right (10-14 deg, 3.6s cycle)
  */
-function createGrassShaderMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial {
+function createVelvetGrassMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial {
   const { breeze } = HERO_SCENE_CONFIG.grass;
+  const { hill } = HERO_SCENE_CONFIG;
   const waveSpeed = (Math.PI * 2) / breeze.swayPeriodSeconds;
 
   return new THREE.ShaderMaterial({
@@ -126,12 +128,14 @@ function createGrassShaderMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial 
       uMaxTilt: { value: breeze.maxWaveTiltRad },
       uWaveFreqX: { value: breeze.waveFrequencyX },
       uWaveFreqZ: { value: breeze.waveFrequencyZ },
-      uSunColor: { value: new THREE.Color("#FFF9D8") },
-      uSkyBounce: { value: new THREE.Color("#C2EAFF") },
+      uSunTint: { value: new THREE.Color("#FFF4C8") },
+      uSkyTint: { value: new THREE.Color("#C6EAFF") },
+      uForegroundBlend: { value: new THREE.Color(hill.seamlessBottomBlendColor) },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aRootColor;
       attribute vec3 aTipColor;
+      attribute vec3 aHillNormal;
       attribute float aSeed;
 
       uniform float uTime;
@@ -144,8 +148,9 @@ function createGrassShaderMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial 
       varying float vHeight;
       varying vec3 vRootColor;
       varying vec3 vTipColor;
-      varying vec3 vWorldNormal;
+      varying vec3 vSmoothNormal;
       varying float vWaveCrest;
+      varying float vWorldZ;
 
       void main() {
         vHeight = uv.y;
@@ -153,17 +158,18 @@ function createGrassShaderMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial 
         vTipColor = aTipColor;
 
         vec4 worldRoot = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vWorldZ = worldRoot.z;
 
-        // Slow summer breeze rolling smoothly left (-X) to right (+X)
-        float phase = uTime * uWaveSpeed - worldRoot.x * uWaveFreqX + worldRoot.z * uWaveFreqZ + aSeed * 1.1;
+        // Smooth rolling summer breeze traveling gently left (-X) to right (+X)
+        float phase = uTime * uWaveSpeed - worldRoot.x * uWaveFreqX + worldRoot.z * uWaveFreqZ + aSeed * 0.9;
         float primaryWave = sin(phase);
-        float secondaryWave = sin(phase * 0.54 + 1.25) * 0.34;
-        float microFlutter = sin(uTime * 2.1 + aSeed * 15.0) * 0.06;
+        float secondaryWave = sin(phase * 0.52 + 1.15) * 0.3;
+        float microFlutter = sin(uTime * 2.0 + aSeed * 13.0) * 0.05;
 
-        float breezeSignal = primaryWave * 0.68 + secondaryWave + microFlutter;
+        float breezeSignal = primaryWave * 0.7 + secondaryWave + microFlutter;
         vWaveCrest = breezeSignal * 0.5 + 0.5;
 
-        // Firm root anchor at y = 0; bend strictly on upper tips (10-15 deg tilt)
+        // Firmly rooted at y = 0; bend strictly on upper tips
         float bendFactor = pow(vHeight, 1.85);
         float tiltAngle = (uBaseLean + breezeSignal * uMaxTilt) * bendFactor;
 
@@ -175,44 +181,56 @@ function createGrassShaderMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial 
 
         float bentX = offsetFromRoot.x * cosA + offsetFromRoot.y * sinA;
         float bentY = -offsetFromRoot.x * sinA + offsetFromRoot.y * cosA;
-        float bentZ = offsetFromRoot.z + sin(phase * 0.72 + aSeed * 2.7) * 0.025 * bendFactor;
+        float bentZ = offsetFromRoot.z + sin(phase * 0.7 + aSeed * 2.5) * 0.018 * bendFactor;
 
         worldPos.xyz = worldRoot.xyz + vec3(bentX, bentY, bentZ);
 
+        // Blender normal-transfer trick: blend blade normal 72% with smooth 3D hill normal
+        // so the grass reads as one continuous velvety sunlit 3D landscape instead of noisy spikes!
         mat3 instRot = mat3(instanceMatrix);
-        vec3 worldNorm = normalize(instRot * normal);
-        worldNorm.x += sinA * 0.5;
-        vWorldNormal = normalize(worldNorm);
+        vec3 bladeNorm = normalize(instRot * normal);
+        vSmoothNormal = normalize(mix(bladeNorm, normalize(aHillNormal), 0.72));
 
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir;
-      uniform vec3 uSunColor;
-      uniform vec3 uSkyBounce;
+      uniform vec3 uSunTint;
+      uniform vec3 uSkyTint;
+      uniform vec3 uForegroundBlend;
 
       varying float vHeight;
       varying vec3 vRootColor;
       varying vec3 vTipColor;
-      varying vec3 vWorldNormal;
+      varying vec3 vSmoothNormal;
       varying float vWaveCrest;
+      varying float vWorldZ;
 
       void main() {
-        float grad = smoothstep(0.04, 0.92, vHeight);
+        // Gentle root-to-tip lush pastel-meadow gradient
+        float grad = smoothstep(0.05, 0.95, vHeight);
         vec3 baseCol = mix(vRootColor, vTipColor, grad);
 
-        vec3 n = normalize(vWorldNormal);
-        float ndl = dot(n, uSunDir) * 0.5 + 0.5;
-        float softSun = smoothstep(0.08, 0.95, ndl);
+        // Soft Blender Cycles wrapped directional sunlight following the curved 3D hill contour
+        vec3 n = normalize(vSmoothNormal);
+        float ndl = dot(n, normalize(uSunDir)) * 0.5 + 0.5;
+        float softSun = smoothstep(0.18, 0.92, ndl);
 
-        // Soft, bright sunlit meadow shading (light, airy AO — never dark or muddy)
-        float softAO = mix(0.84, 1.04, smoothstep(0.0, 0.42, vHeight));
-        float tipSun = pow(vHeight, 1.9) * (0.24 + 0.22 * vWaveCrest);
+        // Subtle sunlit warmth on upper crest & wave ripples (soft, never harsh neon)
+        float warmLight = pow(vHeight, 1.8) * (0.14 + 0.14 * vWaveCrest) * softSun;
+        float softAO = mix(0.86, 1.02, smoothstep(0.0, 0.48, vHeight));
 
-        vec3 lit = baseCol * softAO * (0.86 + 0.22 * softSun);
-        lit += uSunColor * tipSun * 0.24;
-        lit += uSkyBounce * (1.0 - softSun) * 0.04 * vHeight;
+        vec3 lit = baseCol * softAO * (0.82 + 0.24 * softSun);
+        lit = mix(lit, lit + uSunTint * 0.16, warmLight);
+
+        // Subtle airy sky bounce along distant hill ridge for soft 3D depth separation
+        float backMist = smoothstep(-0.6, -4.2, vWorldZ);
+        lit = mix(lit, mix(lit, uSkyTint, 0.14), backMist);
+
+        // Smooth front-slope depth shading into the exact emerald foreground color below
+        float frontShade = smoothstep(1.8, 5.4, vWorldZ);
+        lit = mix(lit, uForegroundBlend, frontShade * 0.78);
 
         gl_FragColor = vec4(lit, 1.0);
       }
@@ -221,10 +239,10 @@ function createGrassShaderMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial 
 }
 
 /**
- * Populates a dense 2D jittered-grid + extra crest band InstancedMesh of 7-blade tufts
- * so the rolling 3D meadow looks like a thick, seamless, velvety bright-green lawn.
+ * Populates a super-dense 2D jittered-grid + crest velvet carpet of short 7-blade 3D grass tufts
+ * tightly concentrated across the visible rolling 3D hill.
  */
-function createCarpetDenseGrassField(options: {
+function createVelvetGrassCarpet(options: {
   mainTuftCount: number;
   crestTuftCount: number;
   xRange: [number, number];
@@ -245,7 +263,7 @@ function createCarpetDenseGrassField(options: {
     material,
   } = options;
   const rand = createSeededRandom(seedOffset);
-  const geometry = createLushGrassTuftGeometry(
+  const geometry = createVelvetGrassTuftGeometry(
     HERO_SCENE_CONFIG.grass.bladesPerTuft,
     HERO_SCENE_CONFIG.grass.bladeBaseWidth,
     HERO_SCENE_CONFIG.grass.tuftSpreadRadius,
@@ -261,6 +279,7 @@ function createCarpetDenseGrassField(options: {
 
   const rootColors = new Float32Array(totalCount * 3);
   const tipColors = new Float32Array(totalCount * 3);
+  const hillNormals = new Float32Array(totalCount * 3);
   const seeds = new Float32Array(totalCount);
 
   const rootPalette = HERO_SCENE_CONFIG.grass.rootPalette.map((hex) => new THREE.Color(hex));
@@ -277,32 +296,37 @@ function createCarpetDenseGrassField(options: {
   const tmpColor = new THREE.Color();
 
   const placeTuft = (idx: number, x: number, z: number, heightBoost: number) => {
-    const y = getHillHeight(x, z) - 0.028;
+    const y = getHillHeight(x, z) - 0.015;
 
     const [nx, ny, nz] = getHillNormal(x, z);
-    hillNorm.set(nx, ny, nz).lerp(up, 0.55).normalize();
+    hillNormals[idx * 3] = nx;
+    hillNormals[idx * 3 + 1] = ny;
+    hillNormals[idx * 3 + 2] = nz;
+
+    hillNorm.set(nx, ny, nz).lerp(up, 0.45).normalize();
     alignQuat.setFromUnitVectors(up, hillNorm);
     yawQuat.setFromAxisAngle(up, rand() * Math.PI * 2);
 
     dummy.position.set(x, y, z);
     dummy.quaternion.copy(alignQuat).multiply(yawQuat);
 
-    const bladeH = (minHeight + Math.pow(rand(), 0.85) * (maxHeight - minHeight)) * heightBoost;
-    const bladeW = 0.92 + rand() * 0.34;
+    const bladeH = (minHeight + Math.pow(rand(), 0.9) * (maxHeight - minHeight)) * heightBoost;
+    const bladeW = 0.94 + rand() * 0.28;
     dummy.scale.set(bladeW, bladeH, bladeW);
     dummy.updateMatrix();
     mesh.setMatrixAt(idx, dummy.matrix);
 
-    const patch = Math.sin(x * 0.42 + z * 0.52) * 0.5 + 0.5;
+    // Soft smooth color harmony across rolling patches
+    const patch = Math.sin(x * 0.38 + z * 0.46) * 0.5 + 0.5;
     const rCol = rootPalette[Math.floor(rand() * rootPalette.length)];
     const tCol = tipPalette[Math.floor(rand() * tipPalette.length)];
 
-    tmpColor.copy(rCol).offsetHSL((patch - 0.5) * 0.015, 0.01, (rand() - 0.5) * 0.03);
+    tmpColor.copy(rCol).offsetHSL((patch - 0.5) * 0.012, -0.02, (rand() - 0.5) * 0.025);
     rootColors[idx * 3] = tmpColor.r;
     rootColors[idx * 3 + 1] = tmpColor.g;
     rootColors[idx * 3 + 2] = tmpColor.b;
 
-    tmpColor.copy(tCol).offsetHSL((patch - 0.5) * 0.022, 0.02, (rand() - 0.45) * 0.04);
+    tmpColor.copy(tCol).offsetHSL((patch - 0.5) * 0.018, -0.02, (rand() - 0.45) * 0.03);
     tipColors[idx * 3] = tmpColor.r;
     tipColors[idx * 3 + 1] = tmpColor.g;
     tipColors[idx * 3 + 2] = tmpColor.b;
@@ -316,22 +340,23 @@ function createCarpetDenseGrassField(options: {
   let idx = 0;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const x = xRange[0] + (c + 0.08 + rand() * 0.84) * cellW;
-      const z = zRange[0] + (r + 0.08 + rand() * 0.84) * cellD;
+      const x = xRange[0] + (c + 0.06 + rand() * 0.88) * cellW;
+      const z = zRange[0] + (r + 0.06 + rand() * 0.88) * cellD;
       placeTuft(idx++, x, z, 1.0);
     }
   }
 
-  // Extra-dense lush grass ribbon right along the hill ridge & front crown overlapping the text
+  // Extra-plush ridge velvet band along the curved hill silhouette
   for (let k = 0; k < crestTuftCount; k++) {
     const uX = (k + rand()) / crestTuftCount;
-    const x = xRange[0] * 0.92 + uX * (spanX * 0.92);
-    const z = -0.85 + rand() * 2.75;
-    placeTuft(idx++, x, z, 1.08);
+    const x = xRange[0] * 0.9 + uX * (spanX * 0.9);
+    const z = -1.1 + rand() * 2.9;
+    placeTuft(idx++, x, z, 1.06);
   }
 
   geometry.setAttribute("aRootColor", new THREE.InstancedBufferAttribute(rootColors, 3));
   geometry.setAttribute("aTipColor", new THREE.InstancedBufferAttribute(tipColors, 3));
+  geometry.setAttribute("aHillNormal", new THREE.InstancedBufferAttribute(hillNormals, 3));
   geometry.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds, 1));
   mesh.instanceMatrix.needsUpdate = true;
 
@@ -339,7 +364,7 @@ function createCarpetDenseGrassField(options: {
 }
 
 /**
- * Smooth sky-blue gradient sky dome with soft atmospheric sun glow.
+ * Smooth sky-blue gradient dome with warm atmospheric sunlight bloom.
  */
 function createSkyDome(sunDir: THREE.Vector3) {
   const { sky } = HERO_SCENE_CONFIG;
@@ -380,8 +405,8 @@ function createSkyDome(sunDir: THREE.Vector3) {
 
         float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
         float broadHalo = pow(sunCos, 6.0) * 0.24;
-        float tightHalo = pow(sunCos, 32.0) * 0.32;
-        col = mix(col, uSunGlow, clamp(broadHalo + tightHalo, 0.0, 0.6));
+        float tightHalo = pow(sunCos, 30.0) * 0.34;
+        col = mix(col, uSunGlow, clamp(broadHalo + tightHalo, 0.0, 0.62));
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -393,7 +418,7 @@ function createSkyDome(sunDir: THREE.Vector3) {
 }
 
 /**
- * Warm softly glowing 3D sun sphere + volumetric radial halo shells.
+ * Warm softly glowing 3D sun sphere + volumetric radial glow shells.
  */
 function createSunGroup() {
   const { sun } = HERO_SCENE_CONFIG;
@@ -448,15 +473,18 @@ function createSunGroup() {
   };
 
   group.add(createHalo(sun.innerHaloRadius, 0.5, 2.3));
-  group.add(createHalo(sun.outerHaloRadius, 0.24, 3.0));
+  group.add(createHalo(sun.outerHaloRadius, 0.26, 3.0));
 
   return { group, disposables };
 }
 
 /**
- * Clean, bright white sculpted 3D cotton/clay cloud shader.
+ * Blender Ellipsoid-Normal-Transfer Sculpted 3D Cloud Shader:
+ * Blends each sphere puff's normal smoothly with the overall cloud ellipsoid normal
+ * (passed via vCloudLocalPos) so overlapping puffs fuse seamlessly into ONE plump,
+ * velvety, clay/cotton 3D cloud with ZERO hard internal sphere creases!
  */
-function createSculptedCloudMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial {
+function createSmoothBlenderCloudMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial {
   const { clouds } = HERO_SCENE_CONFIG;
   return new THREE.ShaderMaterial({
     fog: false,
@@ -467,12 +495,27 @@ function createSculptedCloudMaterial(sunDir: THREE.Vector3): THREE.ShaderMateria
       uShadowColor: { value: new THREE.Color(clouds.undersideShadowColor) },
     },
     vertexShader: /* glsl */ `
-      varying vec3 vWorldNormal;
+      attribute vec3 aPuffOffset;
+      attribute vec3 aPuffScale;
+
+      varying vec3 vSmoothNormal;
       varying vec3 vWorldPos;
+      varying float vCloudY;
+
       void main() {
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        // Position within the whole sculpted cloud cluster
+        vec3 cloudLocal = position * aPuffScale + aPuffOffset;
+        vCloudY = cloudLocal.y;
+
+        // Smooth ellipsoid proxy normal of the whole cloud eliminates dark sphere-intersection seams!
+        vec3 ellipsoidNorm = normalize(cloudLocal * vec3(0.62, 1.35, 0.95) + vec3(0.0, 0.18, 0.0));
+        vec3 puffNorm = normalize(normal / max(aPuffScale, vec3(0.01)));
+        vec3 blendedLocalNorm = normalize(mix(puffNorm, ellipsoidNorm, 0.72));
+
+        vec4 worldPos = modelMatrix * vec4(cloudLocal, 1.0);
         vWorldPos = worldPos.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        vSmoothNormal = normalize(mat3(modelMatrix) * blendedLocalNorm);
+
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
@@ -482,23 +525,28 @@ function createSculptedCloudMaterial(sunDir: THREE.Vector3): THREE.ShaderMateria
       uniform vec3 uWarmColor;
       uniform vec3 uShadowColor;
 
-      varying vec3 vWorldNormal;
+      varying vec3 vSmoothNormal;
       varying vec3 vWorldPos;
+      varying float vCloudY;
 
       void main() {
-        vec3 n = normalize(vWorldNormal);
+        vec3 n = normalize(vSmoothNormal);
         vec3 sun = normalize(uSunDir);
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
 
         float ndl = dot(n, sun) * 0.5 + 0.5;
-        float upFactor = n.y * 0.5 + 0.5;
+        float upFactor = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+        float heightBoost = smoothstep(-0.65, 0.65, vCloudY);
 
-        float lightMix = clamp(upFactor * 0.62 + ndl * 0.38, 0.0, 1.0);
-        vec3 col = mix(uShadowColor, uTopColor, smoothstep(0.14, 0.56, lightMix));
+        // Silky seamless gradient: pure luminous white on top, soft pastel sky-tint strictly underneath
+        float lightMix = clamp(upFactor * 0.5 + ndl * 0.3 + heightBoost * 0.2, 0.0, 1.0);
+        vec3 col = mix(uShadowColor, uTopColor, smoothstep(0.12, 0.62, lightMix));
 
-        float warmCap = smoothstep(0.65, 0.98, ndl) * smoothstep(0.45, 0.9, upFactor);
-        col = mix(col, uWarmColor, warmCap * 0.35);
+        // Subtle warm sunlit sheen along top ridge
+        float warmCap = smoothstep(0.62, 0.98, ndl) * smoothstep(0.45, 0.92, upFactor);
+        col = mix(col, uWarmColor, warmCap * 0.4);
 
+        // Soft cotton rim highlight
         float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
         col = mix(col, vec3(1.0), fresnel * 0.25);
 
@@ -508,27 +556,77 @@ function createSculptedCloudMaterial(sunDir: THREE.Vector3): THREE.ShaderMateria
   });
 }
 
-function createSculptedCloudGroup(
+/**
+ * Merges a cloud's sculpted sphere puffs into a single smooth-shaded BufferGeometry
+ * carrying per-vertex puff offset/scale for seamless ellipsoid normal transfer.
+ */
+function createSeamlessCloudMesh(
   spec: CloudInstanceConfig,
-  sharedSphereGeo: THREE.SphereGeometry,
   cloudMat: THREE.ShaderMaterial
-): THREE.Group {
-  const group = new THREE.Group();
-  for (const puff of spec.puffs) {
-    const puffMesh = new THREE.Mesh(sharedSphereGeo, cloudMat);
-    puffMesh.position.set(puff.offset[0], puff.offset[1], puff.offset[2]);
+): { mesh: THREE.Mesh; geometry: THREE.BufferGeometry } {
+  const baseSphere = new THREE.SphereGeometry(1, 28, 20);
+  const basePos = baseSphere.attributes.position as THREE.BufferAttribute;
+  const baseNorm = baseSphere.attributes.normal as THREE.BufferAttribute;
+  const baseIndex = baseSphere.index!;
+
+  const vertPerPuff = basePos.count;
+  const puffCount = spec.puffs.length;
+  const totalVerts = vertPerPuff * puffCount;
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const puffOffsets = new Float32Array(totalVerts * 3);
+  const puffScales = new Float32Array(totalVerts * 3);
+  const indices: number[] = [];
+
+  for (let p = 0; p < puffCount; p++) {
+    const puff = spec.puffs[p];
     const sx = puff.radius * (puff.scale?.[0] ?? 1);
     const sy = puff.radius * (puff.scale?.[1] ?? 1);
     const sz = puff.radius * (puff.scale?.[2] ?? 1);
-    puffMesh.scale.set(sx, sy, sz);
-    group.add(puffMesh);
+    const vStart = p * vertPerPuff;
+
+    for (let i = 0; i < vertPerPuff; i++) {
+      const dst = (vStart + i) * 3;
+      positions[dst] = basePos.getX(i);
+      positions[dst + 1] = basePos.getY(i);
+      positions[dst + 2] = basePos.getZ(i);
+
+      normals[dst] = baseNorm.getX(i);
+      normals[dst + 1] = baseNorm.getY(i);
+      normals[dst + 2] = baseNorm.getZ(i);
+
+      puffOffsets[dst] = puff.offset[0];
+      puffOffsets[dst + 1] = puff.offset[1];
+      puffOffsets[dst + 2] = puff.offset[2];
+
+      puffScales[dst] = sx;
+      puffScales[dst + 1] = sy;
+      puffScales[dst + 2] = sz;
+    }
+
+    for (let k = 0; k < baseIndex.count; k++) {
+      indices.push(vStart + baseIndex.getX(k));
+    }
   }
-  group.scale.setScalar(spec.scale);
-  return group;
+
+  baseSphere.dispose();
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  geometry.setAttribute("aPuffOffset", new THREE.BufferAttribute(puffOffsets, 3));
+  geometry.setAttribute("aPuffScale", new THREE.BufferAttribute(puffScales, 3));
+  geometry.setIndex(indices);
+
+  const mesh = new THREE.Mesh(geometry, cloudMat);
+  mesh.scale.setScalar(spec.scale);
+  return { mesh, geometry };
 }
 
 /**
- * Smooth rolling 3D soft-bright meadow hill mesh with velvety turf texture.
+ * Smooth sculpted 3D rolling meadow hill mesh with warm sunlit Blender shading
+ * and seamless front-edge color blend into the emerald CTA section.
  */
 function createRollingHillMesh(sunDir: THREE.Vector3) {
   const { hill } = HERO_SCENE_CONFIG;
@@ -546,10 +644,10 @@ function createRollingHillMesh(sunDir: THREE.Vector3) {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uSunDir: { value: sunDir.clone().normalize() },
-      uCrestColor: { value: new THREE.Color(hill.crestBaseColor) },
+      uCrestColor: { value: new THREE.Color(hill.sunlitCrestColor) },
       uMidColor: { value: new THREE.Color(hill.midSlopeColor) },
-      uDeepColor: { value: new THREE.Color(hill.deepForegroundColor) },
-      uDepth: { value: hill.depth },
+      uDeepColor: { value: new THREE.Color(hill.shadedForegroundColor) },
+      uSeamlessBottom: { value: new THREE.Color(hill.seamlessBottomBlendColor) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
@@ -566,24 +664,27 @@ function createRollingHillMesh(sunDir: THREE.Vector3) {
       uniform vec3 uCrestColor;
       uniform vec3 uMidColor;
       uniform vec3 uDeepColor;
-      uniform float uDepth;
+      uniform vec3 uSeamlessBottom;
 
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
 
       void main() {
-        float zNorm = clamp((vWorldPos.z + uDepth * 0.5) / uDepth, 0.0, 1.0);
-        vec3 base = zNorm < 0.52
-          ? mix(uCrestColor, uMidColor, zNorm / 0.52)
-          : mix(uMidColor, uDeepColor, (zNorm - 0.52) / 0.48);
+        float slopeMix = smoothstep(-2.6, 4.6, vWorldPos.z);
+        vec3 base = slopeMix < 0.45
+          ? mix(uCrestColor, uMidColor, slopeMix / 0.45)
+          : mix(uMidColor, uDeepColor, (slopeMix - 0.45) / 0.55);
 
-        // Soft organic lawn grain so even deep between roots it looks velvety bright green
-        float patchVar = sin(vWorldPos.x * 1.4 + vWorldPos.z * 1.8) * 0.5 + 0.5;
-        float fineGrain = sin(vWorldPos.x * 18.0) * sin(vWorldPos.z * 18.0) * 0.025;
-        base *= (0.95 + patchVar * 0.08 + fineGrain);
+        // Soft velvety micro-grain so the hill reads like warm matte Blender turf
+        float patchVar = sin(vWorldPos.x * 1.1 + vWorldPos.z * 1.3) * 0.5 + 0.5;
+        base *= (0.95 + patchVar * 0.08);
 
         float ndl = dot(normalize(vWorldNormal), normalize(uSunDir)) * 0.5 + 0.5;
-        vec3 lit = base * (0.88 + 0.18 * smoothstep(0.15, 0.92, ndl));
+        vec3 lit = base * (0.84 + 0.22 * smoothstep(0.18, 0.92, ndl));
+
+        // Seamless fade near front camera slope into the exact CTA background hex
+        float bottomFade = smoothstep(2.4, 5.8, vWorldPos.z);
+        lit = mix(lit, uSeamlessBottom, bottomFade);
 
         gl_FragColor = vec4(lit, 1.0);
       }
@@ -599,11 +700,10 @@ export interface MeadowEngineHandle {
 }
 
 /**
- * Mounts a zero-duplication split-depth 3D WebGL Meadow Scene:
- * - skyCanvas (z-0, opaque): Sky Dome + Glowing 3D Sun + 4 Crisp White Sculpted 3D Clouds
- * - [DOM Headline Layer sits cleanly in between at z-10 so bottom ~30% drops behind hill!]
- * - grassCanvas (z-20, alpha): Solid 3D Rolling Bright-Green Hill + 55k–92k Dense 3D Grass Blades
- *   occluding the bottom ~30% of "Stay Connected" with true, seamless 3D depth!
+ * Mounts the zero-duplication split-depth 3D WebGL Meadow Scene:
+ * - skyCanvas (z-0, opaque): Smooth Sky Dome + Glowing 3D Sun + 4 Seamless Blender Clouds
+ * - [DOM Headline Layer sits cleanly in between at z-10: bottom ~25-30% behind the hill!]
+ * - grassCanvas (z-20, alpha): Curved Soft-Green 3D Rolling Hill + 68k-112k Short Velvety 3D Grass Blades
  */
 export function mountMeadow3DScene(
   container: HTMLElement,
@@ -656,43 +756,40 @@ export function mountMeadow3DScene(
   camera.position.set(...HERO_SCENE_CONFIG.camera.position);
   camera.lookAt(...HERO_SCENE_CONFIG.camera.lookAt);
 
-  // Split scenes with ZERO duplicated geometry
   const skyScene = new THREE.Scene();
   const grassScene = new THREE.Scene();
 
   const sunDir = new THREE.Vector3(...HERO_SCENE_CONFIG.lighting.sunLightPosition).normalize();
 
-  // BACK LAYER (behind headline): Sky Dome + Glowing 3D Sun + 4 Crisp White Sculpted 3D Clouds
+  // BACK LAYER: Sky Dome + 3D Sun + 4 Seamless Ellipsoid-Shaded Sculpted 3D Clouds
   const skyDome = createSkyDome(sunDir);
   skyScene.add(skyDome.mesh);
 
   const sunObj = createSunGroup();
   skyScene.add(sunObj.group);
 
-  const sharedCloudSphereGeo = new THREE.SphereGeometry(1, 30, 22);
-  const cloudMat = createSculptedCloudMaterial(sunDir);
+  const cloudMat = createSmoothBlenderCloudMaterial(sunDir);
   const cloudNodes = HERO_SCENE_CONFIG.clouds.instances.map((spec) => {
-    const group = createSculptedCloudGroup(spec, sharedCloudSphereGeo, cloudMat);
-    group.position.set(0, spec.y, spec.z);
-    skyScene.add(group);
-    return { spec, group, wrapHalfWidth: 18 };
+    const built = createSeamlessCloudMesh(spec, cloudMat);
+    built.mesh.position.set(0, spec.y, spec.z);
+    skyScene.add(built.mesh);
+    return { spec, mesh: built.mesh, geometry: built.geometry, wrapHalfWidth: 18 };
   });
 
-  // FRONT LAYER (in front of bottom ~30% of "Stay Connected"):
-  // Solid Bright-Green 3D Rolling Hill + 55k–92k Carpet-Dense 3D Grass Blades
+  // FRONT LAYER: Sculpted Soft-Green 3D Rolling Hill + Short Velvety 3D Grass Carpet
   const hillObj = createRollingHillMesh(sunDir);
   grassScene.add(hillObj.mesh);
 
-  const grassMaterial = createGrassShaderMaterial(sunDir);
-  const denseGrass = createCarpetDenseGrassField({
+  const grassMaterial = createVelvetGrassMaterial(sunDir);
+  const denseGrass = createVelvetGrassCarpet({
     mainTuftCount: isMobile
       ? HERO_SCENE_CONFIG.grass.mobileMainTuftCount
       : HERO_SCENE_CONFIG.grass.desktopMainTuftCount,
     crestTuftCount: isMobile
       ? HERO_SCENE_CONFIG.grass.mobileCrestTuftCount
       : HERO_SCENE_CONFIG.grass.desktopCrestTuftCount,
-    xRange: [-11.0, 11.0],
-    zRange: [-4.0, 5.4],
+    xRange: [-10.8, 10.8],
+    zRange: [-3.8, 5.6],
     minHeight: HERO_SCENE_CONFIG.grass.bladeMinHeight,
     maxHeight: HERO_SCENE_CONFIG.grass.bladeMaxHeight,
     seedOffset: 104729,
@@ -737,7 +834,7 @@ export function mountMeadow3DScene(
       const halfW = getVisibleHalfWidthAtZ(node.spec.z);
       node.wrapHalfWidth = halfW + 3.8 * node.spec.scale;
       if (!cloudsInitialized) {
-        node.group.position.x = halfW * node.spec.startViewportX;
+        node.mesh.position.x = halfW * node.spec.startViewportX;
       }
     }
     cloudsInitialized = true;
@@ -789,15 +886,15 @@ export function mountMeadow3DScene(
       grassMaterial.uniforms.uTime.value = elapsed;
 
       for (const node of cloudNodes) {
-        node.group.position.x += node.spec.driftSpeed * dt;
-        if (node.group.position.x > node.wrapHalfWidth) {
-          node.group.position.x = -node.wrapHalfWidth;
+        node.mesh.position.x += node.spec.driftSpeed * dt;
+        if (node.mesh.position.x > node.wrapHalfWidth) {
+          node.mesh.position.x = -node.wrapHalfWidth;
         }
-        node.group.position.y =
-          node.spec.y + Math.sin(elapsed * 0.42 + node.spec.bobPhase) * node.spec.bobAmplitude;
+        node.mesh.position.y =
+          node.spec.y + Math.sin(elapsed * 0.4 + node.spec.bobPhase) * node.spec.bobAmplitude;
       }
 
-      const sunPulse = 1 + Math.sin(elapsed * 0.75) * 0.02;
+      const sunPulse = 1 + Math.sin(elapsed * 0.75) * 0.018;
       sunObj.group.scale.setScalar(sunPulse);
     }
 
@@ -863,7 +960,7 @@ export function mountMeadow3DScene(
       skyDome.geometry.dispose();
       skyDome.material.dispose();
       sunObj.disposables.forEach((d) => d.dispose());
-      sharedCloudSphereGeo.dispose();
+      cloudNodes.forEach((n) => n.geometry.dispose());
       cloudMat.dispose();
       hillObj.geo.dispose();
       hillObj.mat.dispose();

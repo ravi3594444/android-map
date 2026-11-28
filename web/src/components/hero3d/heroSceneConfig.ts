@@ -1,7 +1,10 @@
 /**
  * Central locked configuration for the Quick Map 3D WebGL Meadow Hero Scene.
- * All mesh colors, bright soft meadow greens, camera framing, cloud clusters,
- * ultra-dense 7-blade grass tufts, breeze physics, and lighting are defined here.
+ * Tuned for a warm, soft, tactile Blender Cycles aesthetic:
+ * - Smooth ellipsoid-normal-blended sculpted 3D clouds (zero sphere seams)
+ * - Soft warm natural meadow greens (no harsh neon saturation)
+ * - Short, fine, carpet-dense velvety 3D grass hugging a graceful curved 3D hill
+ * - Exact ~25-30% depth overlap behind the grass ridge for "Stay Connected"
  */
 
 export interface CloudPuffSpec {
@@ -24,31 +27,31 @@ export interface CloudInstanceConfig {
 
 export const HERO_SCENE_CONFIG = {
   sky: {
-    zenithColor: "#1B86F8",
-    midSkyColor: "#4FB4FF",
-    horizonColor: "#BDE8FF",
-    sunGlowColor: "#FFF8DB",
+    zenithColor: "#248CF5",
+    midSkyColor: "#5DBBFF",
+    horizonColor: "#CBEBFF",
+    sunGlowColor: "#FFF8DC",
   },
   sun: {
     viewportX: 0.66,
-    desktopY: 5.95,
-    mobileY: 5.65,
+    desktopY: 5.75,
+    mobileY: 5.55,
     z: -13.5,
-    coreRadius: 1.34,
-    innerHaloRadius: 2.25,
+    coreRadius: 1.24,
+    innerHaloRadius: 2.2,
     outerHaloRadius: 3.7,
-    coreColor: "#FFFDF0",
-    emissiveColor: "#FFECAA",
-    haloColor: "#FFF3C4",
+    coreColor: "#FFFDF2",
+    emissiveColor: "#FFEDB2",
+    haloColor: "#FFF4C8",
   },
   lighting: {
-    sunLightColor: "#FFF9E6",
-    sunLightIntensity: 2.4,
-    sunLightPosition: [11, 13, 8] as [number, number, number],
-    hemiSkyColor: "#CBEAFF",
-    hemiGroundColor: "#58DC6A",
-    hemiIntensity: 1.35,
-    exposure: 1.07,
+    sunLightColor: "#FFF8E4",
+    sunLightIntensity: 2.15,
+    sunLightPosition: [10, 12, 7] as [number, number, number],
+    hemiSkyColor: "#CFEBFF",
+    hemiGroundColor: "#3D9A58",
+    hemiIntensity: 1.25,
+    exposure: 1.0,
   },
   camera: {
     desktopFov: 39,
@@ -57,82 +60,82 @@ export const HERO_SCENE_CONFIG = {
     lookAt: [0, 1.52, 0] as [number, number, number],
     near: 0.1,
     far: 90,
-    pointerParallaxX: 0.24,
-    pointerParallaxY: 0.12,
+    pointerParallaxX: 0.22,
+    pointerParallaxY: 0.1,
   },
   clouds: {
+    /** Soft warm sunlit cream-white top + clean airy sky-blue underside (zero harsh creases) */
     topSunlitColor: "#FFFFFF",
-    warmTintColor: "#FFFDF7",
-    undersideShadowColor: "#DCF0FF",
+    warmTintColor: "#FFFBF0",
+    undersideShadowColor: "#D6EAFF",
     instances: [
       {
         id: "cloud-hero-left",
-        startViewportX: -0.68,
-        y: 5.05,
-        z: -11.5,
-        scale: 1.18,
-        driftSpeed: 0.14,
-        bobAmplitude: 0.06,
+        startViewportX: -0.7,
+        y: 5.2,
+        z: -11.8,
+        scale: 1.12,
+        driftSpeed: 0.12,
+        bobAmplitude: 0.05,
         bobPhase: 0.4,
         puffs: [
-          { offset: [-1.22, -0.16, 0.05], radius: 0.84, scale: [1.14, 0.84, 0.9] },
-          { offset: [-0.42, 0.24, 0.12], radius: 1.08, scale: [1.08, 0.94, 0.94] },
-          { offset: [0.46, 0.14, 0.06], radius: 0.95, scale: [1.1, 0.9, 0.92] },
-          { offset: [1.24, -0.18, -0.02], radius: 0.78, scale: [1.14, 0.82, 0.88] },
-          { offset: [0.02, -0.22, 0.26], radius: 0.88, scale: [1.42, 0.74, 0.86] },
-          { offset: [-0.6, -0.2, -0.2], radius: 0.82, scale: [1.14, 0.8, 0.86] },
-          { offset: [0.64, -0.18, -0.18], radius: 0.82, scale: [1.12, 0.8, 0.86] },
+          { offset: [-1.18, -0.14, 0.04], radius: 0.82, scale: [1.18, 0.84, 0.92] },
+          { offset: [-0.38, 0.22, 0.1], radius: 1.06, scale: [1.12, 0.92, 0.95] },
+          { offset: [0.48, 0.12, 0.05], radius: 0.94, scale: [1.12, 0.88, 0.92] },
+          { offset: [1.22, -0.16, -0.02], radius: 0.78, scale: [1.16, 0.8, 0.88] },
+          { offset: [0.04, -0.2, 0.22], radius: 0.88, scale: [1.46, 0.72, 0.86] },
+          { offset: [-0.55, -0.18, -0.18], radius: 0.8, scale: [1.15, 0.78, 0.85] },
+          { offset: [0.62, -0.16, -0.16], radius: 0.8, scale: [1.14, 0.78, 0.85] },
         ],
       },
       {
         id: "cloud-mid-right",
-        startViewportX: 0.62,
-        y: 3.65,
-        z: -8.6,
-        scale: 0.86,
-        driftSpeed: 0.18,
-        bobAmplitude: 0.05,
+        startViewportX: 0.64,
+        y: 4.15,
+        z: -9.4,
+        scale: 0.82,
+        driftSpeed: 0.16,
+        bobAmplitude: 0.04,
         bobPhase: 2.1,
         puffs: [
-          { offset: [-1.02, -0.14, 0.0], radius: 0.74, scale: [1.14, 0.84, 0.9] },
-          { offset: [-0.24, 0.22, 0.12], radius: 0.96, scale: [1.08, 0.94, 0.92] },
-          { offset: [0.54, 0.08, 0.04], radius: 0.84, scale: [1.12, 0.88, 0.9] },
-          { offset: [1.16, -0.16, -0.04], radius: 0.66, scale: [1.1, 0.8, 0.86] },
-          { offset: [0.06, -0.2, 0.22], radius: 0.78, scale: [1.38, 0.72, 0.84] },
-          { offset: [-0.38, -0.18, -0.18], radius: 0.74, scale: [1.14, 0.78, 0.85] },
+          { offset: [-1.0, -0.12, 0.0], radius: 0.74, scale: [1.16, 0.82, 0.9] },
+          { offset: [-0.22, 0.2, 0.1], radius: 0.96, scale: [1.1, 0.92, 0.92] },
+          { offset: [0.54, 0.08, 0.04], radius: 0.84, scale: [1.14, 0.86, 0.9] },
+          { offset: [1.14, -0.14, -0.04], radius: 0.68, scale: [1.12, 0.78, 0.86] },
+          { offset: [0.06, -0.18, 0.2], radius: 0.78, scale: [1.4, 0.72, 0.84] },
         ],
       },
       {
         id: "cloud-far-center",
-        startViewportX: 0.04,
-        y: 6.0,
-        z: -16.2,
-        scale: 1.28,
-        driftSpeed: 0.09,
-        bobAmplitude: 0.04,
+        startViewportX: 0.02,
+        y: 6.15,
+        z: -16.4,
+        scale: 1.24,
+        driftSpeed: 0.08,
+        bobAmplitude: 0.035,
         bobPhase: 4.0,
         puffs: [
-          { offset: [-1.32, -0.16, 0.0], radius: 0.86, scale: [1.18, 0.82, 0.88] },
-          { offset: [-0.42, 0.26, 0.08], radius: 1.1, scale: [1.1, 0.92, 0.92] },
-          { offset: [0.5, 0.18, 0.02], radius: 1.0, scale: [1.12, 0.9, 0.9] },
-          { offset: [1.34, -0.14, -0.05], radius: 0.82, scale: [1.16, 0.8, 0.85] },
-          { offset: [0.04, -0.22, 0.22], radius: 0.9, scale: [1.46, 0.72, 0.84] },
+          { offset: [-1.28, -0.14, 0.0], radius: 0.84, scale: [1.2, 0.82, 0.88] },
+          { offset: [-0.4, 0.24, 0.08], radius: 1.08, scale: [1.12, 0.9, 0.92] },
+          { offset: [0.5, 0.16, 0.02], radius: 0.98, scale: [1.14, 0.88, 0.9] },
+          { offset: [1.3, -0.12, -0.05], radius: 0.8, scale: [1.18, 0.8, 0.85] },
+          { offset: [0.04, -0.2, 0.2], radius: 0.9, scale: [1.48, 0.72, 0.84] },
         ],
       },
       {
         id: "cloud-low-left-horizon",
-        startViewportX: -0.96,
-        y: 2.95,
-        z: -13.2,
-        scale: 0.84,
-        driftSpeed: 0.12,
-        bobAmplitude: 0.04,
+        startViewportX: -0.98,
+        y: 3.15,
+        z: -13.6,
+        scale: 0.82,
+        driftSpeed: 0.11,
+        bobAmplitude: 0.035,
         bobPhase: 5.3,
         puffs: [
-          { offset: [-0.94, -0.12, 0.0], radius: 0.72, scale: [1.16, 0.82, 0.88] },
-          { offset: [-0.14, 0.18, 0.1], radius: 0.92, scale: [1.1, 0.9, 0.92] },
-          { offset: [0.66, -0.02, 0.0], radius: 0.78, scale: [1.14, 0.84, 0.88] },
-          { offset: [0.0, -0.18, 0.18], radius: 0.74, scale: [1.34, 0.72, 0.84] },
+          { offset: [-0.92, -0.1, 0.0], radius: 0.72, scale: [1.18, 0.82, 0.88] },
+          { offset: [-0.12, 0.18, 0.08], radius: 0.92, scale: [1.1, 0.9, 0.92] },
+          { offset: [0.66, -0.02, 0.0], radius: 0.78, scale: [1.14, 0.82, 0.88] },
+          { offset: [0.0, -0.16, 0.18], radius: 0.74, scale: [1.36, 0.72, 0.84] },
         ],
       },
     ] as CloudInstanceConfig[],
@@ -140,62 +143,66 @@ export const HERO_SCENE_CONFIG = {
   hill: {
     width: 32,
     depth: 17,
-    segmentsX: 96,
-    segmentsZ: 56,
-    /** Bright, soft, sunlit pastel-meadow greens */
-    crestBaseColor: "#63E471",
-    midSlopeColor: "#46CF63",
-    deepForegroundColor: "#30BC58",
-    /** Exact hex matching the top of the bright soft-green CTA band below the canvas */
-    seamlessBottomBlendColor: "#2EB957",
+    segmentsX: 112,
+    segmentsZ: 64,
+    /** Warm, soft, natural Blender meadow greens (no neon glow) */
+    sunlitCrestColor: "#7FD068",
+    midSlopeColor: "#53B55C",
+    shadedForegroundColor: "#339B54",
+    /** Exact hex matching the top of the soft emerald CTA band directly beneath the canvas */
+    seamlessBottomBlendColor: "#339B54",
   },
   grass: {
-    /** 7 overlapping fine blades per instanced tuft => ~92,000 blades desktop / ~55,000 mobile */
+    /** 7 fine short blades per instanced tuft => ~112k blades desktop / ~68k blades mobile */
     bladesPerTuft: 7,
-    desktopMainTuftCount: 11000,
-    mobileMainTuftCount: 6500,
-    /** Extra-dense crest tufts right along the hill ridge for a zero-gap skyline */
-    desktopCrestTuftCount: 2200,
-    mobileCrestTuftCount: 1400,
-    /** Interlocking soft meadow blade width & clump spread eliminate visible ground gaps */
-    bladeBaseWidth: 0.044,
-    tuftSpreadRadius: 0.19,
-    bladeMinHeight: 0.36,
-    bladeMaxHeight: 0.62,
-    /** Bright, soft sunlit spring meadow green palette (root -> tip) */
-    rootPalette: ["#34BE56", "#3EC85C", "#48D263", "#52DC6A"],
-    tipPalette: ["#8CF476", "#A4FA84", "#7CEC6E", "#B6FD90", "#76E872"],
-    /** Subtle summer breeze: 10-15 deg tilt, ~3.6s wave cycle rolling left to right */
+    desktopMainTuftCount: 13200,
+    mobileMainTuftCount: 7800,
+    /** Extra dense velvet crest band right along the curved hill silhouette */
+    desktopCrestTuftCount: 2800,
+    mobileCrestTuftCount: 1900,
+    /** Short, fine, velvety lawn blades that hug the curved 3D hill smoothly */
+    bladeBaseWidth: 0.032,
+    tuftSpreadRadius: 0.165,
+    bladeMinHeight: 0.13,
+    bladeMaxHeight: 0.24,
+    /** Soft, warm, pastel-natural Blender meadow greens (root -> sunlit tip) */
+    rootPalette: ["#3B9E55", "#43A85A", "#4BB05E", "#52B762"],
+    tipPalette: ["#84D46E", "#93DE77", "#79CA69", "#A2E482", "#6EC264"],
+    /** Gentle rolling summer breeze: ~10-14 deg tilt, 3.6s wave cycle left -> right */
     breeze: {
       swayPeriodSeconds: 3.6,
-      baseLeanRad: 0.075,
-      maxWaveTiltRad: 0.16,
-      waveFrequencyX: 0.38,
-      waveFrequencyZ: 0.24,
+      baseLeanRad: 0.065,
+      maxWaveTiltRad: 0.155,
+      waveFrequencyX: 0.42,
+      waveFrequencyZ: 0.26,
     },
   },
 } as const;
 
 /**
- * Shared analytical 3D rolling hill height function used by the 3D terrain mesh
- * and all instanced 3D grass tuft roots.
+ * Shared sculptural 3D rolling hill height function.
+ * Features a graceful organic arch visible even on narrow portrait phones,
+ * peaking gently near the center-left and curving smoothly toward the viewer.
  */
 export function getHillHeight(x: number, z: number): number {
-  const gentleRoll =
-    0.38 +
-    0.25 * Math.cos(x * 0.21 + 0.36) -
-    0.1 * Math.sin(x * 0.13 - 0.38) -
-    0.0026 * x * x;
+  // Graceful rolling meadow dome (clearly curved on both portrait mobile and wide desktop)
+  const gentleArch =
+    -0.06 +
+    0.26 * Math.cos(x * 0.28 + 0.24) -
+    0.09 * Math.sin(x * 0.16 - 0.3) -
+    0.014 * x * x;
 
-  const dz = z - 0.35;
-  const zCrown = -0.044 * dz * dz + 0.052 * z;
-  const microUndulation = 0.045 * Math.sin(x * 0.52 + z * 0.44);
+  // Smooth rounded hill crown peaking around z = 0.25 and sloping softly down front & back
+  const dz = z - 0.25;
+  const zCrown = -0.052 * dz * dz - 0.04 * Math.max(z - 1.2, 0);
+  const softRoll = 0.055 * Math.sin(x * 0.45 + z * 0.42);
 
-  return gentleRoll + zCrown + microUndulation;
+  return gentleArch + zCrown + softRoll;
 }
 
 /**
- * Analytical surface normal of the rolling hill so grass tufts root naturally on the slope.
+ * Analytical surface normal of the rolling 3D hill, used to shade BOTH the hill mesh
+ * and every instanced grass blade so directional sunlight sculpts real Blender 3D depth.
  */
 export function getHillNormal(x: number, z: number): [number, number, number] {
   const eps = 0.05;
