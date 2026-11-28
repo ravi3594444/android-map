@@ -29,6 +29,7 @@ function createVelvetGrassTuftGeometry(
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
+  const bladeRands: number[] = [];
   const indices: number[] = [];
 
   let vertexOffset = 0;
@@ -48,6 +49,10 @@ function createVelvetGrassTuftGeometry(
     const fanLeanX = Math.cos(angle) * (0.035 + rand() * 0.045);
     const fanLeanZ = Math.sin(angle) * (0.035 + rand() * 0.045);
 
+    // Subtle per-blade phase & flexibility variance within each cluster
+    const bladePhase = rand() * Math.PI * 2;
+    const bladeFlex = 0.84 + rand() * 0.32;
+
     const rowStart = vertexOffset;
 
     for (let i = 0; i <= segments; i++) {
@@ -65,12 +70,14 @@ function createVelvetGrassTuftGeometry(
         positions.push(wlX, h, wlZ);
         normals.push(-sinY * 0.22, 0.86, cosY * 0.46);
         uvs.push(0, t);
+        bladeRands.push(bladePhase, bladeFlex);
 
         const wrX = ox + rx * cosY - arch * sinY + fanLeanX * t;
         const wrZ = oz + rx * sinY + arch * cosY + fanLeanZ * t;
         positions.push(wrX, h, wrZ);
         normals.push(-sinY * 0.22, 0.86, cosY * 0.46);
         uvs.push(1, t);
+        bladeRands.push(bladePhase, bladeFlex);
 
         vertexOffset += 2;
       } else {
@@ -79,6 +86,7 @@ function createVelvetGrassTuftGeometry(
         positions.push(tipX, h, tipZ);
         normals.push(-sinY * 0.14, 0.92, cosY * 0.36);
         uvs.push(0.5, 1.0);
+        bladeRands.push(bladePhase, bladeFlex);
         vertexOffset += 1;
       }
     }
@@ -100,6 +108,7 @@ function createVelvetGrassTuftGeometry(
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("aBladeRand", new THREE.Float32BufferAttribute(bladeRands, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
@@ -136,7 +145,8 @@ function createVelvetGrassMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial 
       attribute vec3 aRootColor;
       attribute vec3 aTipColor;
       attribute vec3 aHillNormal;
-      attribute float aSeed;
+      attribute vec4 aClusterSway; // x: phase, y: freqMult, z: ampMult, w: windAngleOffset
+      attribute vec2 aBladeRand;   // x: bladePhase, y: bladeFlex
 
       uniform float uTime;
       uniform float uWaveSpeed;
@@ -160,18 +170,27 @@ function createVelvetGrassMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial 
         vec4 worldRoot = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         vWorldZ = worldRoot.z;
 
-        // Smooth rolling summer breeze traveling gently left (-X) to right (+X)
-        float phase = uTime * uWaveSpeed - worldRoot.x * uWaveFreqX + worldRoot.z * uWaveFreqZ + aSeed * 0.9;
-        float primaryWave = sin(phase);
-        float secondaryWave = sin(phase * 0.52 + 1.15) * 0.3;
-        float microFlutter = sin(uTime * 2.0 + aSeed * 13.0) * 0.05;
+        // 1. Slow rolling macro breeze wave moving gently from left (-X) to right (+X)
+        float macroPhase = uTime * uWaveSpeed - worldRoot.x * uWaveFreqX + worldRoot.z * uWaveFreqZ;
+        float macroWave = sin(macroPhase) * 0.52 + sin(macroPhase * 0.53 + 1.35) * 0.24;
 
-        float breezeSignal = primaryWave * 0.7 + secondaryWave + microFlutter;
-        vWaveCrest = breezeSignal * 0.5 + 0.5;
+        // 2. Randomized per-cluster sinewave (distinct frequency, phase & amplitude per patch)
+        float clusterPhase = uTime * uWaveSpeed * aClusterSway.y + aClusterSway.x + aBladeRand.x * 0.35;
+        float clusterSine = sin(clusterPhase) * 0.44 + sin(clusterPhase * 1.47 + aClusterSway.x * 0.7) * 0.16;
 
-        // Firmly rooted at y = 0; bend strictly on upper tips
+        // 3. Subtle per-blade micro-sway so individual blades inside a tuft never move in lockstep
+        float bladeFlutter = sin(uTime * 1.85 * aClusterSway.y + aBladeRand.x * 2.4 + aClusterSway.x) * 0.08;
+
+        float combinedWave = (macroWave + clusterSine * aClusterSway.z + bladeFlutter) * aBladeRand.y;
+        vWaveCrest = clamp(combinedWave * 0.45 + 0.5, 0.0, 1.0);
+
+        // Firmly rooted at y = 0; bend smoothly only toward the upper tips
         float bendFactor = pow(vHeight, 1.85);
-        float tiltAngle = (uBaseLean + breezeSignal * uMaxTilt) * bendFactor;
+        float tiltAngle = (uBaseLean * aClusterSway.z + combinedWave * uMaxTilt) * bendFactor;
+
+        // Slight per-cluster wind direction variance avoids rigid parallel swaying lines
+        float windCos = cos(aClusterSway.w);
+        float windSin = sin(aClusterSway.w);
 
         float cosA = cos(tiltAngle);
         float sinA = sin(tiltAngle);
@@ -179,14 +198,20 @@ function createVelvetGrassMaterial(sunDir: THREE.Vector3): THREE.ShaderMaterial 
         vec4 worldPos = instanceMatrix * vec4(position, 1.0);
         vec3 offsetFromRoot = worldPos.xyz - worldRoot.xyz;
 
-        float bentX = offsetFromRoot.x * cosA + offsetFromRoot.y * sinA;
-        float bentY = -offsetFromRoot.x * sinA + offsetFromRoot.y * cosA;
-        float bentZ = offsetFromRoot.z + sin(phase * 0.7 + aSeed * 2.5) * 0.018 * bendFactor;
+        // Project offset onto this cluster's slightly varied breeze axis, bend arc, then project back
+        float alongWind = offsetFromRoot.x * windCos + offsetFromRoot.z * windSin;
+        float crossWind = -offsetFromRoot.x * windSin + offsetFromRoot.z * windCos;
 
-        worldPos.xyz = worldRoot.xyz + vec3(bentX, bentY, bentZ);
+        float bentAlong = alongWind * cosA + offsetFromRoot.y * sinA;
+        float bentY = -alongWind * sinA + offsetFromRoot.y * cosA;
+        float gentleCrossDrift = sin(clusterPhase * 0.72 + aBladeRand.x) * 0.016 * aClusterSway.z * bendFactor;
+
+        float finalX = bentAlong * windCos - (crossWind + gentleCrossDrift) * windSin;
+        float finalZ = bentAlong * windSin + (crossWind + gentleCrossDrift) * windCos;
+
+        worldPos.xyz = worldRoot.xyz + vec3(finalX, bentY, finalZ);
 
         // Blender normal-transfer trick: blend blade normal 72% with smooth 3D hill normal
-        // so the grass reads as one continuous velvety sunlit 3D landscape instead of noisy spikes!
         mat3 instRot = mat3(instanceMatrix);
         vec3 bladeNorm = normalize(instRot * normal);
         vSmoothNormal = normalize(mix(bladeNorm, normalize(aHillNormal), 0.72));
@@ -280,7 +305,11 @@ function createVelvetGrassCarpet(options: {
   const rootColors = new Float32Array(totalCount * 3);
   const tipColors = new Float32Array(totalCount * 3);
   const hillNormals = new Float32Array(totalCount * 3);
-  const seeds = new Float32Array(totalCount);
+  const clusterSway = new Float32Array(totalCount * 4);
+
+  const [freqMin, freqMax] = HERO_SCENE_CONFIG.grass.breeze.clusterFreqRange;
+  const [ampMin, ampMax] = HERO_SCENE_CONFIG.grass.breeze.clusterAmpRange;
+  const dirSpread = HERO_SCENE_CONFIG.grass.breeze.clusterDirectionSpreadRad;
 
   const rootPalette = HERO_SCENE_CONFIG.grass.rootPalette.map((hex) => new THREE.Color(hex));
   const tipPalette = HERO_SCENE_CONFIG.grass.tipPalette.map((hex) => new THREE.Color(hex));
@@ -331,7 +360,18 @@ function createVelvetGrassCarpet(options: {
     tipColors[idx * 3 + 1] = tmpColor.g;
     tipColors[idx * 3 + 2] = tmpColor.b;
 
-    seeds[idx] = rand() * Math.PI * 2;
+    // Spatial patch coherence mixed with per-cluster randomization so neighboring tufts sway
+    // gently in organic, non-uniform groups rather than rigid unison
+    const patchWave = Math.sin(x * 0.95 + z * 1.15) * 0.5 + 0.5;
+    const phase = rand() * Math.PI * 2 + patchWave * 1.6;
+    const freqMult = freqMin + (rand() * 0.72 + patchWave * 0.28) * (freqMax - freqMin);
+    const ampMult = ampMin + (rand() * 0.68 + (1 - patchWave) * 0.32) * (ampMax - ampMin);
+    const angleOffset = (rand() - 0.5) * 2 * dirSpread + (patchWave - 0.5) * 0.22;
+
+    clusterSway[idx * 4] = phase;
+    clusterSway[idx * 4 + 1] = freqMult;
+    clusterSway[idx * 4 + 2] = ampMult;
+    clusterSway[idx * 4 + 3] = angleOffset;
   };
 
   const cellW = spanX / cols;
@@ -357,7 +397,7 @@ function createVelvetGrassCarpet(options: {
   geometry.setAttribute("aRootColor", new THREE.InstancedBufferAttribute(rootColors, 3));
   geometry.setAttribute("aTipColor", new THREE.InstancedBufferAttribute(tipColors, 3));
   geometry.setAttribute("aHillNormal", new THREE.InstancedBufferAttribute(hillNormals, 3));
-  geometry.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds, 1));
+  geometry.setAttribute("aClusterSway", new THREE.InstancedBufferAttribute(clusterSway, 4));
   mesh.instanceMatrix.needsUpdate = true;
 
   return { mesh, geometry };

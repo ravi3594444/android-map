@@ -168,13 +168,16 @@ export const HERO_SCENE_CONFIG = {
     /** Soft, warm, pastel-natural Blender meadow greens (root -> sunlit tip) */
     rootPalette: ["#3B9E55", "#43A85A", "#4BB05E", "#52B762"],
     tipPalette: ["#84D46E", "#93DE77", "#79CA69", "#A2E482", "#6EC264"],
-    /** Gentle rolling summer breeze: ~10-14 deg tilt, 3.6s wave cycle left -> right */
+    /** Gentle randomized summer breeze: subtle varied sinewave motion per cluster */
     breeze: {
-      swayPeriodSeconds: 3.6,
-      baseLeanRad: 0.065,
-      maxWaveTiltRad: 0.155,
+      swayPeriodSeconds: 3.8,
+      baseLeanRad: 0.055,
+      maxWaveTiltRad: 0.145,
       waveFrequencyX: 0.42,
-      waveFrequencyZ: 0.26,
+      waveFrequencyZ: 0.28,
+      clusterFreqRange: [0.76, 1.26] as [number, number],
+      clusterAmpRange: [0.68, 1.28] as [number, number],
+      clusterDirectionSpreadRad: 0.48,
     },
   },
 } as const;
