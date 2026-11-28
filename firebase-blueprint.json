@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, unique referral invite code, and latest device telemetry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "User display name (1-60 chars)." },
+        "inviteCode": { "type": "string", "description": "Unique shareable Wayline referral code." },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL." },
+        "latitude": { "type": "number", "description": "Last known latitude (-90 to 90)." },
+        "longitude": { "type": "number", "description": "Last known longitude (-180 to 180)." },
+        "accuracyMeters": { "type": "number", "description": "GPS accuracy radius in meters." },
+        "speedKmh": { "type": "number", "description": "Current fused speed in km/h." },
+        "heading": { "type": "number", "description": "Heading bearing in degrees (0-360)." },
+        "gpsActive": { "type": "boolean", "description": "Whether device GPS hardware is enabled." },
+        "internetActive": { "type": "boolean", "description": "Whether device internet connectivity is active." },
+        "aiEnhanced": { "type": "boolean", "description": "Whether AI coordinate smoothing has been applied." },
+        "aiSummary": { "type": "string", "description": "Optional AI accuracy calibration note." },
+        "cityLabel": { "type": "string", "description": "Optional human-readable city or locality label." },
+        "wsRelayUrl": { "type": "string", "description": "Optional Node.js WebSocket live-location relay URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "inviteCode", "latitude", "longitude", "accuracyMeters", "speedKmh", "heading", "gpsActive", "internetActive", "aiEnhanced", "createdAt", "updatedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "Exact-lookup referral code mapping to a user's UID without exposing PII.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "UID of the user who owns this referral code." },
+        "code": { "type": "string", "description": "Referral code matching document ID." },
+        "displayName": { "type": "string", "description": "Display name shown when connecting." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["ownerUid", "code", "displayName", "createdAt"]
+    },
+    "FriendLink": {
+      "title": "FriendLink",
+      "description": "Scalable subcollection record connecting a user to an unlimited number of friends via verified referral codes.",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string", "description": "Connected friend's Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Cached friend display name." },
+        "inviteCode": { "type": "string", "description": "Verified referral code used to link." },
+        "nickname": { "type": "string", "description": "Optional custom label for the friend." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["friendUid", "displayName", "inviteCode", "createdAt"]
+    },
+    "LiveBeacon": {
+      "title": "LiveBeacon",
+      "description": "Real-time and last-known location beacon readable by owner and verified connected friends.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "UID of the beacon owner matching document ID." },
+        "displayName": { "type": "string", "description": "Display name of the beacon owner." },
+        "inviteCode": { "type": "string", "description": "Owner's referral code." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "latitude": { "type": "number", "description": "Latest or last-known latitude." },
+        "longitude": { "type": "number", "description": "Latest or last-known longitude." },
+        "accuracyMeters": { "type": "number", "description": "Position accuracy in meters." },
+        "speedKmh": { "type": "number", "description": "Fused speed in km/h." },
+        "heading": { "type": "number", "description": "Travel heading in degrees (0-360)." },
+        "gpsActive": { "type": "boolean", "description": "True when GPS sensor is active." },
+        "internetActive": { "type": "boolean", "description": "True when internet connection is online." },
+        "aiEnhanced": { "type": "boolean", "description": "True when coordinate was enhanced by AI smoothing." },
+        "cityLabel": { "type": "string", "description": "Optional city or neighborhood label." },
+        "statusNote": { "type": "string", "description": "Optional brief live status text." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["ownerUid", "displayName", "inviteCode", "latitude", "longitude", "accuracyMeters", "speedKmh", "heading", "gpsActive", "internetActive", "aiEnhanced", "createdAt", "updatedAt"]
+    },
+    "SquadGroup": {
+      "title": "SquadGroup",
+      "description": "Discord-style friend squad channel with shared meetup planning.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "UID of group creator." },
+        "name": { "type": "string", "description": "Channel or squad name (1-60 chars)." },
+        "description": { "type": "string", "description": "Optional squad topic or trip summary." },
+        "joinCode": { "type": "string", "description": "Shareable group invite code." },
+        "memberUids": { "type": "array", "description": "Bounded array (1-50) of member UIDs." },
+        "meetupName": { "type": "string", "description": "Optional AI-calculated shortest central meetup hub name." },
+        "meetupLat": { "type": "number", "description": "Optional meetup hub latitude." },
+        "meetupLng": { "type": "number", "description": "Optional meetup hub longitude." },
+        "meetupSummary": { "type": "string", "description": "Optional AI route rationale." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["ownerId", "name", "joinCode", "memberUids", "createdAt", "updatedAt"]
+    },
+    "GroupInvite": {
+      "title": "GroupInvite",
+      "description": "Exact-lookup code mapping a squad joinCode to its groupId.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "description": "Target SquadGroup document ID." },
+        "ownerId": { "type": "string", "description": "UID of group owner." },
+        "joinCode": { "type": "string", "description": "Join code matching document ID." },
+        "groupName": { "type": "string", "description": "Name of the squad group." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["groupId", "ownerId", "joinCode", "groupName", "createdAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Real-time message or shared location pin inside a SquadGroup.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "description": "Parent SquadGroup ID." },
+        "senderId": { "type": "string", "description": "Firebase Auth UID of sender." },
+        "senderName": { "type": "string", "description": "Sender display name." },
+        "text": { "type": "string", "description": "Message body (1-1000 chars)." },
+        "messageType": { "type": "string", "enum": ["TEXT", "LOCATION_PIN", "MEETUP_CARD"], "description": "Message payload type." },
+        "pinLat": { "type": "number", "description": "Optional shared location latitude." },
+        "pinLng": { "type": "number", "description": "Optional shared location longitude." },
+        "pinLabel": { "type": "string", "description": "Optional shared location label." },
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs from parent group for rule-safe listing." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["groupId", "senderId", "senderName", "text", "messageType", "memberUids", "createdAt"]
+    },
+    "TripPlan": {
+      "title": "TripPlan",
+      "description": "Saved multi-city optimal shortest meeting point trip owned by a user.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Trip plan title (1-80 chars)." },
+        "originSummaries": { "type": "array", "description": "Bounded list (1-20) of participant origin cities/coordinates." },
+        "meetupPlaceName": { "type": "string", "description": "Optimal central meeting place name." },
+        "meetupLat": { "type": "number", "description": "Meeting point latitude." },
+        "meetupLng": { "type": "number", "description": "Meeting point longitude." },
+        "avgDistanceKm": { "type": "number", "description": "Average distance per participant in kilometers." },
+        "aiRationale": { "type": "string", "description": "AI-generated route and transit rationale." },
+        "status": { "type": "string", "enum": ["PLANNED", "ACTIVE", "COMPLETED"], "description": "Trip lifecycle status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["title", "originSummaries", "meetupPlaceName", "meetupLat", "meetupLng", "avgDistanceKm", "aiRationale", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and live telemetry owned strictly by userId."
+    },
+    "/invite_codes/{code}": {
+      "schema": { "$ref": "#/entities/InviteCode" },
+      "description": "Exact-code lookup directory for friend referrals (get only, no list)."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendLink" },
+      "description": "Scalable per-user subcollection of connected friends."
+    },
+    "/beacons/{beaconId}": {
+      "schema": { "$ref": "#/entities/LiveBeacon" },
+      "description": "Live and last-known location beacons readable by owner and verified friends."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/SquadGroup" },
+      "description": "Discord-style friend squad rooms and shared meetup state."
+    },
+    "/group_invites/{joinCode}": {
+      "schema": { "$ref": "#/entities/GroupInvite" },
+      "description": "Exact-code lookup directory for joining a SquadGroup."
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GroupMessage" },
+      "description": "Real-time messages and location pins within a SquadGroup."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/TripPlan" },
+      "description": "Saved multi-city shortest meetup plans per user."
+    }
+  }
+}

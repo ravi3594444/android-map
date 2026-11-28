@@ -1,0 +1,6 @@
+{
+  "name": "Quick Map",
+  "description": "Real-time 2D/3D social location sharing, accelerometer-assisted ETA tracker, AI Trip Co-pilot with live web search, optimal group meetup planner, and group messaging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

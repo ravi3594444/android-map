@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="quickmap_last_location.xml" />
+    <exclude domain="sharedpref" path="quickmap_device_cache.xml" />
+    <exclude domain="sharedpref" path="wayline_companion_memory.xml" />
+    <exclude domain="file" path="avatars" />
+</full-backup-content>

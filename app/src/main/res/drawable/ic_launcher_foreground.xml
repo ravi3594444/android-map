@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Concentric emerald radar disc -->
+    <path
+        android:fillColor="#2CC453"
+        android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z" />
+    <!-- Outer radar ring hairline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="1.8"
+        android:pathData="M54,32.5 A21.5,21.5 0 1,0 54,75.5 A21.5,21.5 0 1,0 54,32.5 Z" />
+    <!-- Inner radar ring hairline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4DFFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M54,40.5 A13.5,13.5 0 1,0 54,67.5 A13.5,13.5 0 1,0 54,40.5 Z" />
+    <!-- Subtle luminous blue spotlight wedge -->
+    <path
+        android:fillColor="#663B82F6"
+        android:pathData="M54,54 L36,29 A31,31 0 0,1 72,29 Z" />
+    <!-- Crisp white beacon halo -->
+    <path
+        android:fillColor="#FCFCFD"
+        android:pathData="M54,44.5 A9.5,9.5 0 1,0 54,63.5 A9.5,9.5 0 1,0 54,44.5 Z" />
+    <!-- Vibrant electric blue beacon core -->
+    <path
+        android:fillColor="#1D7AFC"
+        android:pathData="M54,47.6 A6.4,6.4 0 1,0 54,60.4 A6.4,6.4 0 1,0 54,47.6 Z" />
+</vector>

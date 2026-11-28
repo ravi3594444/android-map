@@ -1,0 +1,12 @@
+{
+  "name": "wayline-websocket-relay",
+  "version": "1.0.0",
+  "description": "Low-latency Node.js WebSocket live-location relay server for Wayline Android",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

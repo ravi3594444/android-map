@@ -1,0 +1,532 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything not explicitly authorized
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidInviteCodeFormat(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidCoord(lat, lng) {
+      return lat is number && lat >= -90 && lat <= 90 &&
+             lng is number && lng >= -180 && lng <= 180;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidInviteCodeFormat(data.inviteCode) &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidCoord(data.latitude, data.longitude) &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000 &&
+             data.speedKmh is number && data.speedKmh >= 0 && data.speedKmh <= 1500 &&
+             data.heading is number && data.heading >= 0 && data.heading <= 360 &&
+             data.gpsActive is bool &&
+             data.internetActive is bool &&
+             data.aiEnhanced is bool &&
+             (!('aiSummary' in data) || data.aiSummary == null || (data.aiSummary is string && data.aiSummary.size() <= 240)) &&
+             (!('cityLabel' in data) || data.cityLabel == null || (data.cityLabel is string && data.cityLabel.size() <= 80)) &&
+             (!('wsRelayUrl' in data) || data.wsRelayUrl == null || (data.wsRelayUrl is string && data.wsRelayUrl.size() <= 250)) &&
+             (!('shareLocationWithCircle' in data) || data.shareLocationWithCircle is bool) &&
+             (!('bleRelayEnabled' in data) || data.bleRelayEnabled is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInviteCode(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             isValidInviteCodeFormat(data.code) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidFriendLink(data) {
+      return data.friendUid is string && data.friendUid.size() >= 1 && data.friendUid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidInviteCodeFormat(data.inviteCode) &&
+             (!('nickname' in data) || data.nickname == null || (data.nickname is string && data.nickname.size() <= 40)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBeacon(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidInviteCodeFormat(data.inviteCode) &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidCoord(data.latitude, data.longitude) &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000 &&
+             data.speedKmh is number && data.speedKmh >= 0 && data.speedKmh <= 1500 &&
+             data.heading is number && data.heading >= 0 && data.heading <= 360 &&
+             data.gpsActive is bool &&
+             data.internetActive is bool &&
+             data.aiEnhanced is bool &&
+             (!('cityLabel' in data) || data.cityLabel == null || (data.cityLabel is string && data.cityLabel.size() <= 80)) &&
+             (!('statusNote' in data) || data.statusNote == null || (data.statusNote is string && data.statusNote.size() <= 120)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGroup(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 200)) &&
+             isValidInviteCodeFormat(data.joinCode) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             (!('meetupName' in data) || data.meetupName == null || (data.meetupName is string && data.meetupName.size() <= 100)) &&
+             (!('meetupLat' in data) || data.meetupLat == null || (data.meetupLat is number && data.meetupLat >= -90 && data.meetupLat <= 90)) &&
+             (!('meetupLng' in data) || data.meetupLng == null || (data.meetupLng is number && data.meetupLng >= -180 && data.meetupLng <= 180)) &&
+             (!('meetupSummary' in data) || data.meetupSummary == null || (data.meetupSummary is string && data.meetupSummary.size() <= 600)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGroupInvite(data) {
+      return data.groupId is string && isValidId(data.groupId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidInviteCodeFormat(data.joinCode) &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 60 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidGroupMessage(data) {
+      return data.groupId is string && isValidId(data.groupId) &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             data.messageType in ['TEXT', 'LOCATION_PIN', 'MEETUP_CARD'] &&
+             (!('pinLat' in data) || data.pinLat == null || (data.pinLat is number && data.pinLat >= -90 && data.pinLat <= 90)) &&
+             (!('pinLng' in data) || data.pinLng == null || (data.pinLng is number && data.pinLng >= -180 && data.pinLng <= 180)) &&
+             (!('pinLabel' in data) || data.pinLabel == null || (data.pinLabel is string && data.pinLabel.size() <= 100)) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidTrip(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.originSummaries is list && data.originSummaries.size() >= 1 && data.originSummaries.size() <= 20 &&
+             data.originSummaries[0] is string &&
+             data.meetupPlaceName is string && data.meetupPlaceName.size() >= 1 && data.meetupPlaceName.size() <= 100 &&
+             isValidCoord(data.meetupLat, data.meetupLng) &&
+             data.avgDistanceKm is number && data.avgDistanceKm >= 0 && data.avgDistanceKm <= 40000 &&
+             data.aiRationale is string && data.aiRationale.size() >= 1 && data.aiRationale.size() <= 1000 &&
+             data.status in ['PLANNED', 'ACTIVE', 'COMPLETED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDeviceToken(token) {
+      return token is string && token.size() >= 16 && token.size() <= 32 && token.matches('^[a-fA-F0-9]+$');
+    }
+
+    function isValidTrackedDevice(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.deviceId is string && isValidId(data.deviceId) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.category in ['PHONE', 'EARBUDS', 'TABLET', 'TAG', 'WATCH', 'LAPTOP'] &&
+             isValidDeviceToken(data.deviceToken) &&
+             (!('bleAddress' in data) || data.bleAddress == null || (data.bleAddress is string && data.bleAddress.size() <= 32)) &&
+             isValidCoord(data.latitude, data.longitude) &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000 &&
+             data.batteryPercent is int && data.batteryPercent >= -1 && data.batteryPercent <= 100 &&
+             data.locationSource in ['GPS_SATELLITE', 'WIFI_CELL_NETWORK', 'STATIONARY_POWER_SAVER', 'BLE_CROWD_RELAY', 'LAST_DISCONNECTED', 'LAST_KNOWN_CACHE'] &&
+             data.lostModeEnabled is bool &&
+             (!('lostModeMessage' in data) || data.lostModeMessage == null || (data.lostModeMessage is string && data.lostModeMessage.size() <= 240)) &&
+             data.ringRequestedAt is int && data.ringRequestedAt >= 0 &&
+             data.lastDisconnectedAt is int && data.lastDisconnectedAt >= 0 &&
+             data.lastSeenAt is int && data.lastSeenAt >= 0 &&
+             data.isOfflineRelayed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBleSighting(data) {
+      return data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+             isValidDeviceToken(data.deviceToken) &&
+             isValidCoord(data.latitude, data.longitude) &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000 &&
+             data.rssiDbm is int && data.rssiDbm >= -120 && data.rssiDbm <= 0 &&
+             isValidTimestamp(data.reportedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. User Profile (strict owner-only PII isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'inviteCode', 'latitude', 'longitude',
+                         'accuracyMeters', 'speedKmh', 'heading', 'gpsActive',
+                         'internetActive', 'aiEnhanced', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'inviteCode', 'photoUrl', 'latitude', 'longitude',
+                         'accuracyMeters', 'speedKmh', 'heading', 'gpsActive', 'internetActive',
+                         'aiEnhanced', 'aiSummary', 'cityLabel', 'wsRelayUrl',
+                         'shareLocationWithCircle', 'bleRelayEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'photoUrl', 'latitude', 'longitude', 'accuracyMeters',
+                         'speedKmh', 'heading', 'gpsActive', 'internetActive', 'aiEnhanced',
+                         'aiSummary', 'cityLabel', 'wsRelayUrl',
+                         'shareLocationWithCircle', 'bleRelayEnabled', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // 1a. Scalable Friends Subcollection (supports unlimited friends)
+      match /friends/{friendUid} {
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(friendUid) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(friendUid) &&
+                         request.auth.uid == userId &&
+                         friendUid != userId &&
+                         incoming().friendUid == friendUid &&
+                         incoming().keys().hasAll(['friendUid', 'displayName', 'inviteCode', 'createdAt']) &&
+                         incoming().keys().hasOnly(['friendUid', 'displayName', 'inviteCode', 'nickname', 'createdAt']) &&
+                         isValidFriendLink(incoming()) &&
+                         exists(/databases/$(database)/documents/invite_codes/$(incoming().inviteCode)) &&
+                         get(/databases/$(database)/documents/invite_codes/$(incoming().inviteCode)).data.ownerUid == friendUid;
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(friendUid) &&
+                         isValidFriendLink(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().friendUid == existing().friendUid &&
+                         incoming().inviteCode == existing().inviteCode &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'nickname']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(friendUid) && request.auth.uid == userId;
+      }
+
+      // 1b. User-Scoped Saved Multi-City Meetup Trips (with terminal COMPLETED lock)
+      match /trips/{tripId} {
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(tripId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(tripId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'title', 'originSummaries', 'meetupPlaceName', 'meetupLat',
+                           'meetupLng', 'avgDistanceKm', 'aiRationale', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'title', 'originSummaries', 'meetupPlaceName', 'meetupLat',
+                           'meetupLng', 'avgDistanceKm', 'aiRationale', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTrip(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(tripId) &&
+                         isValidTrip(incoming()) &&
+                         request.auth.uid == userId &&
+                         existing().status != 'COMPLETED' &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'originSummaries', 'meetupPlaceName', 'meetupLat',
+                           'meetupLng', 'avgDistanceKm', 'aiRationale', 'status', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(tripId) && request.auth.uid == userId;
+      }
+
+      // 1c. User-Scoped Tracked Devices (cross-device sync, remote Play Sound, Lost Mode, battery checkpoints)
+      match /devices/{deviceId} {
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(deviceId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(deviceId) &&
+                         request.auth.uid == userId &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().deviceId == deviceId &&
+                         incoming().keys().hasAll([
+                           'ownerUid', 'deviceId', 'name', 'category', 'deviceToken',
+                           'latitude', 'longitude', 'accuracyMeters', 'batteryPercent',
+                           'locationSource', 'lostModeEnabled', 'ringRequestedAt',
+                           'lastDisconnectedAt', 'lastSeenAt', 'isOfflineRelayed',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'ownerUid', 'deviceId', 'name', 'category', 'deviceToken', 'bleAddress',
+                           'latitude', 'longitude', 'accuracyMeters', 'batteryPercent',
+                           'locationSource', 'lostModeEnabled', 'lostModeMessage', 'ringRequestedAt',
+                           'lastDisconnectedAt', 'lastSeenAt', 'isOfflineRelayed',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTrackedDevice(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(deviceId) &&
+                         isValidTrackedDevice(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().deviceId == existing().deviceId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'category', 'deviceToken', 'bleAddress',
+                           'latitude', 'longitude', 'accuracyMeters', 'batteryPercent',
+                           'locationSource', 'lostModeEnabled', 'lostModeMessage', 'ringRequestedAt',
+                           'lastDisconnectedAt', 'lastSeenAt', 'isOfflineRelayed', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(deviceId) && request.auth.uid == userId;
+      }
+    }
+
+    // 2. Referral Invite Codes (exact-code get only; no list scraping; zero PII)
+    match /invite_codes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(code) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().code == code &&
+                       incoming().keys().hasAll(['ownerUid', 'code', 'displayName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'code', 'displayName', 'createdAt']) &&
+                       isValidInviteCode(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(code) &&
+                       isValidInviteCode(incoming()) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+
+      allow delete: if isSignedIn() && isValidId(code) && existing().ownerUid == request.auth.uid;
+    }
+
+    // 3. Live & Last-Known Beacons (readable by owner or verified connected friends via get)
+    match /beacons/{beaconId} {
+      allow get: if isSignedIn() &&
+                    isValidId(beaconId) &&
+                    (
+                      request.auth.uid == beaconId ||
+                      exists(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(beaconId))
+                    );
+
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(beaconId) &&
+                       request.auth.uid == beaconId &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'displayName', 'inviteCode', 'latitude', 'longitude',
+                         'accuracyMeters', 'speedKmh', 'heading', 'gpsActive',
+                         'internetActive', 'aiEnhanced', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'displayName', 'inviteCode', 'photoUrl', 'latitude', 'longitude',
+                         'accuracyMeters', 'speedKmh', 'heading', 'gpsActive', 'internetActive',
+                         'aiEnhanced', 'cityLabel', 'statusNote', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBeacon(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(beaconId) &&
+                       isValidBeacon(incoming()) &&
+                       request.auth.uid == beaconId &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'photoUrl', 'latitude', 'longitude', 'accuracyMeters',
+                         'speedKmh', 'heading', 'gpsActive', 'internetActive', 'aiEnhanced',
+                         'cityLabel', 'statusNote', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(beaconId) && request.auth.uid == beaconId;
+    }
+
+    // 4. Discord-Style Squad Groups & Meetup Rooms
+    match /groups/{groupId} {
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+      allow get: if isSignedIn() && isValidId(groupId) && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(groupId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'joinCode', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'name', 'description', 'joinCode', 'memberUids',
+                         'meetupName', 'meetupLat', 'meetupLng', 'meetupSummary',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidGroup(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(groupId) &&
+                       isValidGroup(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().joinCode == existing().joinCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Existing member updates group metadata or shared meetup hub
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'description', 'meetupName', 'meetupLat',
+                             'meetupLng', 'meetupSummary', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Owner manages membership list
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         ) ||
+                         // Action 3: Non-owner member leaves group
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           existing().ownerId != request.auth.uid &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         ) ||
+                         // Action 4: Authenticated user joins via valid group_invites code
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                           exists(/databases/$(database)/documents/group_invites/$(existing().joinCode)) &&
+                           get(/databases/$(database)/documents/group_invites/$(existing().joinCode)).data.groupId == groupId
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().ownerId == request.auth.uid;
+
+      // 4a. Squad Group Messages (denormalized memberUids for O(1) rule-safe list)
+      match /messages/{messageId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(messageId) && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(groupId) &&
+                         isValidId(messageId) &&
+                         incoming().groupId == groupId &&
+                         incoming().senderId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['groupId', 'senderId', 'senderName', 'text', 'messageType', 'memberUids', 'createdAt']) &&
+                         incoming().keys().hasOnly([
+                           'groupId', 'senderId', 'senderName', 'text', 'messageType',
+                           'pinLat', 'pinLng', 'pinLabel', 'memberUids', 'createdAt'
+                         ]) &&
+                         isValidGroupMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/groups/$(groupId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(groupId) && isValidId(messageId) && existing().senderId == request.auth.uid;
+      }
+    }
+
+    // 5. Group Invite Codes (exact-code lookup only; no list scraping)
+    match /group_invites/{joinCode} {
+      allow get: if isSignedIn() && isValidId(joinCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(joinCode) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().joinCode == joinCode &&
+                       incoming().keys().hasAll(['groupId', 'ownerId', 'joinCode', 'groupName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['groupId', 'ownerId', 'joinCode', 'groupName', 'createdAt']) &&
+                       isValidGroupInvite(incoming()) &&
+                       exists(/databases/$(database)/documents/groups/$(incoming().groupId)) &&
+                       get(/databases/$(database)/documents/groups/$(incoming().groupId)).data.ownerId == request.auth.uid;
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(joinCode) && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Anonymous Offline BLE Crowd-Relay Sightings (zero root listing; token-capability subcollection)
+    match /ble_sightings/{deviceToken} {
+      allow read, write: if false;
+
+      match /reports/{reportId} {
+        allow get: if isSignedIn() && isValidDeviceToken(deviceToken) && isValidId(reportId);
+        allow list: if isSignedIn() && isValidDeviceToken(deviceToken) && request.query.limit <= 20;
+
+        allow create: if isSignedIn() &&
+                         isValidDeviceToken(deviceToken) &&
+                         isValidId(reportId) &&
+                         incoming().reporterUid == request.auth.uid &&
+                         incoming().deviceToken == deviceToken &&
+                         incoming().keys().hasAll([
+                           'reporterUid', 'deviceToken', 'latitude', 'longitude',
+                           'accuracyMeters', 'rssiDbm', 'reportedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'reporterUid', 'deviceToken', 'latitude', 'longitude',
+                           'accuracyMeters', 'rssiDbm', 'reportedAt'
+                         ]) &&
+                         isValidBleSighting(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidDeviceToken(deviceToken) && isValidId(reportId);
+      }
+    }
+  }
+}

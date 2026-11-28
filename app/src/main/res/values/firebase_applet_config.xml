@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-orbitliv-ca8d8936-970e-4977-8a09-d02a38bf286a</string>
+    <string name="recaptcha_site_key" translatable="false">6LdcyzUuAAAAAGZfIX2q48Iq5sFHGkHnb-WNyoCk</string>
+</resources>
