@@ -2,6 +2,8 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.data.firebase.OperationType
+import com.example.data.firebase.getFirebaseAuthOrNull
+import com.example.data.firebase.getFirestoreOrNull
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.firebase.resolveOptionalStringResource
 import com.example.data.model.ConnectedFriend
@@ -16,10 +18,8 @@ import com.example.data.model.TripPlan
 import com.example.data.model.TripStatus
 import com.example.data.model.UserProfile
 import com.example.data.service.LiveLocationWebSocketClient
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -40,17 +40,22 @@ import java.net.URI
 import java.util.Locale
 
 class WaylineRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val firestoreOrNull: FirebaseFirestore?,
+    private val auth: FirebaseAuth? = getFirebaseAuthOrNull()
 ) {
+    private val db: FirebaseFirestore
+        get() = firestoreOrNull
+            ?: throw IllegalStateException("Cloud sync is not configured in this APK build.")
+
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+        getFirestoreOrNull(
             context.applicationContext.resolveOptionalStringResource("firestore_database_id") ?: "(default)"
-        )
+        ),
+        getFirebaseAuthOrNull()
     )
 
     private fun requireUserId(): String {
-        return auth.currentUser?.uid
+        return auth?.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
@@ -221,9 +226,13 @@ class WaylineRepository(
     }
 
     fun observeUserProfile(userId: String): Flow<UserProfile?> = flow {
+        val firestore = firestoreOrNull ?: run {
+            emit(null)
+            return@flow
+        }
         val path = "users/$userId"
         emitAll(
-            db.collection("users").document(userId)
+            firestore.collection("users").document(userId)
                 .snapshots()
                 .map { snap ->
                     if (snap.exists()) {
@@ -235,7 +244,7 @@ class WaylineRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == userId) {
+                    if (auth?.currentUser?.uid == userId) {
                         handleFirestoreError(firestoreError ?: error, OperationType.GET, path)
                     }
                     throw error
@@ -569,8 +578,9 @@ class WaylineRepository(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeConnectedFriendsWithBeacons(userId: String): Flow<List<ConnectedFriend>> {
+        val firestore = firestoreOrNull ?: return flowOf(emptyList())
         val friendsPath = "users/$userId/friends"
-        return db.collection("users").document(userId).collection("friends")
+        return firestore.collection("users").document(userId).collection("friends")
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(FriendLink::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -580,7 +590,7 @@ class WaylineRepository(
                     flowOf(emptyList())
                 } else {
                     val beaconFlows = links.map { link ->
-                        db.collection("beacons").document(link.friendUid)
+                        firestore.collection("beacons").document(link.friendUid)
                             .snapshots()
                             .map { snap ->
                                 val beacon = if (snap.exists()) {
@@ -606,7 +616,7 @@ class WaylineRepository(
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
-                if (auth.currentUser?.uid == userId) {
+                if (auth?.currentUser?.uid == userId) {
                     handleFirestoreError(firestoreError ?: error, OperationType.LIST, friendsPath)
                 }
                 throw error
@@ -616,9 +626,13 @@ class WaylineRepository(
     // --- SQUAD GROUPS & DISCORD-LIKE GROUP MESSAGING ---
 
     fun observeGroups(userId: String): Flow<List<SquadGroup>> = flow {
+        val firestore = firestoreOrNull ?: run {
+            emit(emptyList())
+            return@flow
+        }
         val path = "groups"
         emitAll(
-            db.collection("groups")
+            firestore.collection("groups")
                 .whereArrayContains("memberUids", userId)
                 .snapshots()
                 .map { snapshot ->
@@ -630,7 +644,7 @@ class WaylineRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == userId) {
+                    if (auth?.currentUser?.uid == userId) {
                         handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
                     }
                     throw error
@@ -811,9 +825,13 @@ class WaylineRepository(
     }
 
     fun observeGroupMessages(groupId: String, userId: String): Flow<List<GroupMessage>> = flow {
+        val firestore = firestoreOrNull ?: run {
+            emit(emptyList())
+            return@flow
+        }
         val path = "groups/$groupId/messages"
         emitAll(
-            db.collection("groups").document(groupId).collection("messages")
+            firestore.collection("groups").document(groupId).collection("messages")
                 .whereArrayContains("memberUids", userId)
                 .snapshots()
                 .map { snapshot ->
@@ -825,7 +843,7 @@ class WaylineRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == userId) {
+                    if (auth?.currentUser?.uid == userId) {
                         handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
                     }
                     throw error
@@ -879,9 +897,13 @@ class WaylineRepository(
     // --- SAVED MULTI-CITY MEETUP TRIPS ---
 
     fun observeTrips(userId: String): Flow<List<TripPlan>> = flow {
+        val firestore = firestoreOrNull ?: run {
+            emit(emptyList())
+            return@flow
+        }
         val path = "users/$userId/trips"
         emitAll(
-            db.collection("users").document(userId).collection("trips")
+            firestore.collection("users").document(userId).collection("trips")
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(TripPlan::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -892,7 +914,7 @@ class WaylineRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == userId) {
+                    if (auth?.currentUser?.uid == userId) {
                         handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
                     }
                     throw error
@@ -975,9 +997,13 @@ class WaylineRepository(
     // --- CLOUD-SYNCED TRACKED DEVICES & REMOTE FIND ACTIONS ---
 
     fun observeTrackedDevices(userId: String): Flow<List<com.example.data.model.TrackedDevice>> = flow {
+        val firestore = firestoreOrNull ?: run {
+            emit(emptyList())
+            return@flow
+        }
         val path = "users/$userId/devices"
         emitAll(
-            db.collection("users").document(userId).collection("devices")
+            firestore.collection("users").document(userId).collection("devices")
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -990,7 +1016,7 @@ class WaylineRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == userId) {
+                    if (auth?.currentUser?.uid == userId) {
                         handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
                     }
                     throw error

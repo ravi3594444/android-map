@@ -28,6 +28,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.agent.AgentMemoryStore
 import com.example.data.firebase.configureAppCheck
+import com.example.data.firebase.getFirebaseAuthOrNull
+import com.example.data.firebase.getFirestoreOrNull
 import com.example.data.firebase.resolveOptionalStringResource
 import com.example.data.firebase.signOutUser
 import com.example.data.repository.DeviceTrackerStore
@@ -42,10 +44,7 @@ import com.example.ui.components.WaylineLogoRevealSplash
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.WaylineHomeScreen
 import com.example.ui.theme.WaylineTheme
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,17 +79,22 @@ private fun QuickMapAppRoot() {
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseAuth = remember { getFirebaseAuthOrNull() }
+    var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
     var showLogoReveal by remember { mutableStateOf(true) }
     var loginRevealStarted by remember { mutableStateOf(false) }
     var enteredPreviewMode by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    DisposableEffect(firebaseAuth) {
+        if (firebaseAuth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            firebaseAuth.addAuthStateListener(listener)
+            onDispose { firebaseAuth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -102,7 +106,7 @@ private fun QuickMapAppRoot() {
                 startAnimation = loginRevealStarted || !showLogoReveal,
                 fromSplashReveal = true,
                 onAuthSuccess = {
-                    currentUser = Firebase.auth.currentUser
+                    currentUser = getFirebaseAuthOrNull()?.currentUser
                 },
                 onContinuePreview = {
                     enteredPreviewMode = true
@@ -119,9 +123,9 @@ private fun QuickMapAppRoot() {
                                 "APPLICATION_KEY missing from CreationExtras"
                             }
                             val databaseId = app.resolveOptionalStringResource("firestore_database_id") ?: "(default)"
-                            val db = FirebaseFirestore.getInstance(databaseId)
+                            val db = getFirestoreOrNull(databaseId)
                             WaylineViewModel(
-                                repository = WaylineRepository(db),
+                                repository = WaylineRepository(db, firebaseAuth),
                                 aiService = WaylineAiService(),
                                 sensorService = SensorLocationService(app),
                                 wsClient = LiveLocationWebSocketClient(),

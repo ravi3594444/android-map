@@ -1,21 +1,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
-    <linearGradient id="qm-emerald" x1="12" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34D399" />
-      <stop offset="100%" stop-color="#059669" />
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1984F2" />
+      <stop offset="68%" stop-color="#4AAAF9" />
+      <stop offset="100%" stop-color="#8FD4FF" />
     </linearGradient>
-    <linearGradient id="qm-blue" x1="24" y1="24" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#3B82F6" />
-      <stop offset="100%" stop-color="#1D4ED8" />
+    <radialGradient id="sunGlow" cx="22" cy="21" r="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF5" stop-opacity="0.95" />
+      <stop offset="48%" stop-color="#FFECC2" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#FFECC2" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hillBack" x1="10" y1="34" x2="50" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A3E635" />
+      <stop offset="100%" stop-color="#22994A" />
     </linearGradient>
+    <linearGradient id="hillFront" x1="20" y1="38" x2="54" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#84DB3B" />
+      <stop offset="55%" stop-color="#2FA64F" />
+      <stop offset="100%" stop-color="#146932" />
+    </linearGradient>
+    <linearGradient id="pinBody" x1="34" y1="16" x2="48" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="72%" stop-color="#EEF5FF" />
+      <stop offset="100%" stop-color="#CBDDF5" />
+    </linearGradient>
+    <linearGradient id="pinOrb" x1="34" y1="22" x2="46" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="55%" stop-color="#0EA5E9" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="2" y="2" width="60" height="60" rx="16" ry="16" />
+    </clipPath>
   </defs>
-  <!-- Soft outer radar halo -->
-  <circle cx="32" cy="32" r="30" fill="#10B981" fill-opacity="0.18" />
-  <circle cx="32" cy="32" r="29" fill="none" stroke="#10B981" stroke-opacity="0.38" stroke-width="2" />
-  <!-- Core emerald radar ring -->
-  <circle cx="32" cy="32" r="22" fill="url(#qm-emerald)" />
-  <!-- Crisp white precision aperture -->
-  <circle cx="32" cy="32" r="12.5" fill="#FFFFFF" />
-  <!-- Cobalt live GPS beacon dot -->
-  <circle cx="32" cy="32" r="7" fill="url(#qm-blue)" />
+
+  <g clip-path="url(#squircle)">
+    <!-- Sky backdrop -->
+    <rect x="2" y="2" width="60" height="60" fill="url(#sky)" />
+
+    <!-- Soft sunlit glow + pearl sun orb -->
+    <circle cx="22" cy="21" r="14" fill="url(#sunGlow)" />
+    <circle cx="22" cy="21" r="6.8" fill="#FFFBF0" />
+
+    <!-- Sculpted fluffy cloud accents -->
+    <path d="M11 31.5a2.6 2.6 0 0 1 2.3-2.6 3.2 3.2 0 0 1 5.6-1 2.2 2.2 0 0 1 2.9 2.1c0 1.2-1 2.1-2.2 2.1H13a2 2 0 0 1-2-0.6z" fill="#FFFFFF" fill-opacity="0.95" />
+    <path d="M29.5 16.8a2.2 2.2 0 0 1 2-2.2 3 3 0 0 1 5.3-.7 2 2 0 0 1 2.5 1.9c0 1.1-.9 1.9-2 1.9h-6a1.8 1.8 0 0 1-1.8-.9z" fill="#FFFFFF" fill-opacity="0.94" />
+
+    <!-- Rolling velvety Stay Connected hills -->
+    <path d="M2 37.5C15 34.5 29 36.5 46 45.5L62 54V62H2V37.5Z" fill="url(#hillBack)" />
+    <path d="M2 49.5C18 40.5 39 36 62 42.5V62H2V49.5Z" fill="url(#hillFront)" />
+
+    <!-- Soft contact shadow under 3D pin -->
+    <ellipse cx="40.5" cy="46.2" rx="6.2" ry="1.8" fill="#0F4C24" fill-opacity="0.34" />
+
+    <!-- Glossy pearl-white 3D spatial pin -->
+    <path d="M40.5 16.5C33.6 16.5 28.2 21.8 28.2 28.5C28.2 35.9 37.2 42.8 39.5 44.6C40.1 45.1 40.9 45.1 41.5 44.6C43.8 42.8 52.8 35.9 52.8 28.5C52.8 21.8 47.4 16.5 40.5 16.5Z" fill="url(#pinBody)" />
+
+    <!-- Luminous cobalt-to-emerald radar core -->
+    <circle cx="40.5" cy="28.3" r="6.3" fill="url(#pinOrb)" />
+    <circle cx="38.5" cy="26.3" r="2.1" fill="#FFFFFF" fill-opacity="0.45" />
+  </g>
 </svg>
