@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="qm-emerald" x1="12" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="qm-blue" x1="24" y1="24" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#1D4ED8" />
+    </linearGradient>
+  </defs>
+  <!-- Soft outer radar halo -->
+  <circle cx="32" cy="32" r="30" fill="#10B981" fill-opacity="0.18" />
+  <circle cx="32" cy="32" r="29" fill="none" stroke="#10B981" stroke-opacity="0.38" stroke-width="2" />
+  <!-- Core emerald radar ring -->
+  <circle cx="32" cy="32" r="22" fill="url(#qm-emerald)" />
+  <!-- Crisp white precision aperture -->
+  <circle cx="32" cy="32" r="12.5" fill="#FFFFFF" />
+  <!-- Cobalt live GPS beacon dot -->
+  <circle cx="32" cy="32" r="7" fill="url(#qm-blue)" />
+</svg>
