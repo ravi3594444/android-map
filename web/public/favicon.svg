@@ -1,63 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1984F2" />
-      <stop offset="68%" stop-color="#4AAAF9" />
-      <stop offset="100%" stop-color="#8FD4FF" />
-    </linearGradient>
-    <radialGradient id="sunGlow" cx="22" cy="21" r="14" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFDF5" stop-opacity="0.95" />
-      <stop offset="48%" stop-color="#FFECC2" stop-opacity="0.65" />
-      <stop offset="100%" stop-color="#FFECC2" stop-opacity="0" />
-    </radialGradient>
-    <linearGradient id="hillBack" x1="10" y1="34" x2="50" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#A3E635" />
-      <stop offset="100%" stop-color="#22994A" />
-    </linearGradient>
-    <linearGradient id="hillFront" x1="20" y1="38" x2="54" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#84DB3B" />
-      <stop offset="55%" stop-color="#2FA64F" />
-      <stop offset="100%" stop-color="#146932" />
-    </linearGradient>
-    <linearGradient id="pinBody" x1="34" y1="16" x2="48" y2="44" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="72%" stop-color="#EEF5FF" />
-      <stop offset="100%" stop-color="#CBDDF5" />
-    </linearGradient>
-    <linearGradient id="pinOrb" x1="34" y1="22" x2="46" y2="34" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2563EB" />
-      <stop offset="55%" stop-color="#0EA5E9" />
-      <stop offset="100%" stop-color="#10B981" />
-    </linearGradient>
-    <clipPath id="squircle">
-      <rect x="2" y="2" width="60" height="60" rx="16" ry="16" />
+    <clipPath id="pinClip">
+      <path d="M32 6C19.85 6 10 15.85 10 28C10 42.5 28.4 55.6 31.1 57.5C31.65 57.88 32.35 57.88 32.9 57.5C35.6 55.6 54 42.5 54 28C54 15.85 44.15 6 32 6Z" />
     </clipPath>
   </defs>
-
-  <g clip-path="url(#squircle)">
-    <!-- Sky backdrop -->
-    <rect x="2" y="2" width="60" height="60" fill="url(#sky)" />
-
-    <!-- Soft sunlit glow + pearl sun orb -->
-    <circle cx="22" cy="21" r="14" fill="url(#sunGlow)" />
-    <circle cx="22" cy="21" r="6.8" fill="#FFFBF0" />
-
-    <!-- Sculpted fluffy cloud accents -->
-    <path d="M11 31.5a2.6 2.6 0 0 1 2.3-2.6 3.2 3.2 0 0 1 5.6-1 2.2 2.2 0 0 1 2.9 2.1c0 1.2-1 2.1-2.2 2.1H13a2 2 0 0 1-2-0.6z" fill="#FFFFFF" fill-opacity="0.95" />
-    <path d="M29.5 16.8a2.2 2.2 0 0 1 2-2.2 3 3 0 0 1 5.3-.7 2 2 0 0 1 2.5 1.9c0 1.1-.9 1.9-2 1.9h-6a1.8 1.8 0 0 1-1.8-.9z" fill="#FFFFFF" fill-opacity="0.94" />
-
-    <!-- Rolling velvety Stay Connected hills -->
-    <path d="M2 37.5C15 34.5 29 36.5 46 45.5L62 54V62H2V37.5Z" fill="url(#hillBack)" />
-    <path d="M2 49.5C18 40.5 39 36 62 42.5V62H2V49.5Z" fill="url(#hillFront)" />
-
-    <!-- Soft contact shadow under 3D pin -->
-    <ellipse cx="40.5" cy="46.2" rx="6.2" ry="1.8" fill="#0F4C24" fill-opacity="0.34" />
-
-    <!-- Glossy pearl-white 3D spatial pin -->
-    <path d="M40.5 16.5C33.6 16.5 28.2 21.8 28.2 28.5C28.2 35.9 37.2 42.8 39.5 44.6C40.1 45.1 40.9 45.1 41.5 44.6C43.8 42.8 52.8 35.9 52.8 28.5C52.8 21.8 47.4 16.5 40.5 16.5Z" fill="url(#pinBody)" />
-
-    <!-- Luminous cobalt-to-emerald radar core -->
-    <circle cx="40.5" cy="28.3" r="6.3" fill="url(#pinOrb)" />
-    <circle cx="38.5" cy="26.3" r="2.1" fill="#FFFFFF" fill-opacity="0.45" />
+  <!-- Crisp rounded white tile background -->
+  <rect x="0" y="0" width="64" height="64" rx="14" ry="14" fill="#FFFFFF" />
+  <!-- Clean 4-quadrant Google-Maps-style geometric pin -->
+  <g clip-path="url(#pinClip)">
+    <!-- Top-left: fresh emerald -->
+    <rect x="0" y="0" width="32" height="28" fill="#18B860" />
+    <!-- Top-right: vivid sky blue -->
+    <rect x="32" y="0" width="32" height="28" fill="#1788F5" />
+    <!-- Bottom-left: bright cyan -->
+    <rect x="0" y="28" width="32" height="36" fill="#00AED9" />
+    <!-- Bottom-right: vibrant sunlit lime -->
+    <rect x="32" y="28" width="32" height="36" fill="#82C91E" />
   </g>
+  <!-- Crisp pure white center cutout -->
+  <circle cx="32" cy="28" r="10.2" fill="#FFFFFF" />
 </svg>

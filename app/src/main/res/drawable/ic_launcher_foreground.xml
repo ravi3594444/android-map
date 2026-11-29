@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_quickmap_stay_connected_1795937164486"
+        android:drawable="@drawable/ic_quickmap_simple_pin_1795946311522"
         android:gravity="center" />
 </layer-list>
