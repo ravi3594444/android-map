@@ -177,7 +177,11 @@ private fun PeopleListSheetBody(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onRequestExpandSheet() }
+                ) {
                     Text(
                         text = stringResource(R.string.people_heading),
                         style = MaterialTheme.typography.headlineSmall,
@@ -191,7 +195,9 @@ private fun PeopleListSheetBody(
                             "$liveCount of ${friends.size} live · $circleName"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (liveCount > 0) colors.liveStatus else colors.secondaryText
+                        color = if (liveCount > 0) colors.liveStatus else colors.secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 

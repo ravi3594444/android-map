@@ -27,41 +27,36 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Multi-provider free street map tile sources with automatic rate-limit failover:
- * CARTO Voyager -> OpenStreetMap -> CARTO Positron Light -> Offline procedural grid.
+ * Multi-provider 100% free, zero-API-key street map tile sources with automatic failover:
+ * Esri World Street -> OpenStreetMap -> Esri Light Gray -> Offline procedural grid.
  */
 enum class FreeTileProvider(
     val id: String,
     val label: String,
     val attribution: String
 ) {
-    CARTO_VOYAGER(
-        id = "carto_voyager",
-        label = "CARTO Voyager",
-        attribution = "© CARTO · © OSM"
+    ESRI_STREET(
+        id = "esri_street",
+        label = "Street Map",
+        attribution = "© Esri"
     ),
     OPEN_STREET_MAP(
         id = "osm",
         label = "OpenStreetMap",
-        attribution = "© OpenStreetMap"
+        attribution = "© OSM"
     ),
-    CARTO_POSITRON(
-        id = "carto_light",
-        label = "CARTO Light",
-        attribution = "© CARTO · © OSM"
+    ESRI_LIGHT(
+        id = "esri_light",
+        label = "Light Map",
+        attribution = "© Esri"
     );
 
     fun tileUrl(z: Int, x: Int, y: Int): String {
-        val sub = SUBDOMAINS[((x + y) and 3)]
         return when (this) {
-            CARTO_VOYAGER -> "https://$sub.basemaps.cartocdn.com/rastertiles/voyager/$z/$x/$y@2x.png"
+            ESRI_STREET -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$z/$y/$x"
             OPEN_STREET_MAP -> "https://tile.openstreetmap.org/$z/$x/$y.png"
-            CARTO_POSITRON -> "https://$sub.basemaps.cartocdn.com/light_all/$z/$x/$y@2x.png"
+            ESRI_LIGHT -> "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/$z/$y/$x"
         }
-    }
-
-    companion object {
-        private val SUBDOMAINS = arrayOf("a", "b", "c", "d")
     }
 }
 
@@ -138,12 +133,19 @@ object SlippyTileMath {
 class SlippyTileRepository(context: Context) {
 
     private val appContext = context.applicationContext
-    private val diskCacheDir = File(appContext.cacheDir, "quickmap_map_tiles").apply { mkdirs() }
+    private val diskCacheDir = File(appContext.cacheDir, "quickmap_map_tiles_v2").apply {
+        mkdirs()
+        // Clear legacy v1 tile cache so any previously cached CARTO watermark tiles are removed
+        runCatching {
+            val legacyDir = File(appContext.cacheDir, "quickmap_map_tiles")
+            if (legacyDir.exists()) legacyDir.deleteRecursively()
+        }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
@@ -151,8 +153,8 @@ class SlippyTileRepository(context: Context) {
     private val inFlight = ConcurrentHashMap<String, Boolean>()
     private val cooldownUntilMs = ConcurrentHashMap<FreeTileProvider, Long>()
 
-    private val _preferredProvider = MutableStateFlow(FreeTileProvider.CARTO_VOYAGER)
-    private val _activeProvider = MutableStateFlow(FreeTileProvider.CARTO_VOYAGER)
+    private val _preferredProvider = MutableStateFlow(FreeTileProvider.ESRI_STREET)
+    private val _activeProvider = MutableStateFlow(FreeTileProvider.ESRI_STREET)
     val activeProvider: StateFlow<FreeTileProvider> = _activeProvider.asStateFlow()
 
     private val _tileRevision = MutableStateFlow(0)

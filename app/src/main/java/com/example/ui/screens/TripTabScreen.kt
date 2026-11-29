@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -76,15 +75,6 @@ import com.example.ui.theme.WaylineIcons
 import com.example.ui.theme.WaylineTheme
 import java.util.Locale
 
-/**
- * Publishable Trip Screen (benchmarked against Google Maps, Transit, Citymapper, Uber):
- * - Clean top bar: "Trip" (32sp) + "Co-pilot" pill + "AI boost" action
- * - Uber-style "Where to?" live web route search bar + quick destination strip (trailing peek)
- * - Citymapper/Transit horizontal multi-modal comparison cards (Car / Train / Transit / Bike / Walk)
- * - Visual step-by-step Route Timeline with 1-tap "Show route on map"
- * - Live Odometer Stopwatch & Accelerometer ETA HUD (with progressive disclosure for raw telemetry)
- * - Interactive Trip Plan Stops checklist (manual or populated by Co-pilot) + History
- */
 @Composable
 fun TripTabScreen(
     telemetry: MotionTelemetry,
@@ -114,8 +104,10 @@ fun TripTabScreen(
     val colors = WaylineTheme.colors
     var destinationQuery by remember { mutableStateOf("") }
     var newStopText by remember { mutableStateOf("") }
-    var showRawTelemetry by remember { mutableStateOf(false) }
-    var showStopsComposer by remember { mutableStateOf(false) }
+    var showRouteSteps by remember { mutableStateOf(false) }
+    var showSensors by remember { mutableStateOf(false) }
+    var showStops by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -123,7 +115,7 @@ fun TripTabScreen(
             .background(colors.canvasBg)
             .statusBarsPadding()
     ) {
-        // Clean Top Bar: Crisp title + single Co-pilot pill (zero competing header noise)
+        // Minimal top bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -153,7 +145,7 @@ fun TripTabScreen(
                 ) {
                     Icon(
                         imageVector = WaylineIcons.Sparkles,
-                        contentDescription = "Open Trip Co-pilot",
+                        contentDescription = "Open Co-pilot",
                         tint = colors.primaryButtonText,
                         modifier = Modifier.size(13.dp)
                     )
@@ -169,15 +161,16 @@ fun TripTabScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp)
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // SECTION 1: Uber-clean "Where to?" Route Planner & Quick Picks
+            // 1. Clean "Where to?" search & 1-word quick picks
             item(key = "trip_search_header") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colors.sheetSurface)
-                        .padding(top = 14.dp, bottom = 16.dp),
+                        .padding(top = 14.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -191,16 +184,16 @@ fun TripTabScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(colors.softFill)
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = WaylineIcons.Search,
                                 contentDescription = null,
-                                tint = colors.mainText,
+                                tint = colors.secondaryText,
                                 modifier = Modifier.size(16.dp)
                             )
                             Box(
@@ -209,7 +202,7 @@ fun TripTabScreen(
                             ) {
                                 if (destinationQuery.isEmpty()) {
                                     Text(
-                                        text = "Where to? Airport, station, city…",
+                                        text = "Where to?",
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = colors.secondaryText,
                                         maxLines = 1,
@@ -251,10 +244,10 @@ fun TripTabScreen(
                         Box(
                             modifier = Modifier
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(if (canSearch) colors.primaryButtonBg else colors.softFill)
                                 .clickable(enabled = canSearch) { onSearchAndPlanTrip(destinationQuery) }
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = 18.dp)
                                 .testTag("trip_plan_route_button"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -266,7 +259,7 @@ fun TripTabScreen(
                                 )
                             } else {
                                 Text(
-                                    text = "Plan",
+                                    text = "Go",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (canSearch) colors.primaryButtonText else colors.secondaryText
                                 )
@@ -274,7 +267,6 @@ fun TripTabScreen(
                         }
                     }
 
-                    // Live agent search/tool-call status banner directly inline
                     if (coAssistantLoading && coAssistantProgress != null) {
                         SteppedProgressBanner(
                             progress = coAssistantProgress.first,
@@ -283,28 +275,21 @@ fun TripTabScreen(
                         )
                     }
 
-                    // Clean trailing-peek quick picks (up to 2 friends + 3 major hubs)
                     LazyRow(
-                        contentPadding = PaddingValues(start = WaylineDimens.ScreenGutter, end = 32.dp),
+                        contentPadding = PaddingValues(horizontal = WaylineDimens.ScreenGutter),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(friends.take(2), key = { "quick_f_${it.link.friendUid}" }) { friend ->
-                            QuickDestinationChip(
+                            QuickPickPill(
                                 label = friend.displayName.substringBefore(" "),
-                                subtitle = GeoMath.formatDistance(
-                                    GeoMath.distanceKm(telemetry.latitude, telemetry.longitude, friend.latitude, friend.longitude)
-                                ),
                                 onClick = {
                                     onSelectQuickDestination(friend.displayName, friend.latitude, friend.longitude)
                                 }
                             )
                         }
-                        items(GeoMath.PresetIndiaCities.take(4), key = { "quick_c_${it.id}" }) { city ->
-                            QuickDestinationChip(
+                        items(GeoMath.PresetIndiaCities.take(3), key = { "quick_c_${it.id}" }) { city ->
+                            QuickPickPill(
                                 label = city.label.substringBefore(","),
-                                subtitle = GeoMath.formatDistance(
-                                    GeoMath.distanceKm(telemetry.latitude, telemetry.longitude, city.latitude, city.longitude)
-                                ),
                                 onClick = {
                                     onSelectQuickDestination(city.label, city.latitude, city.longitude)
                                 }
@@ -315,54 +300,21 @@ fun TripTabScreen(
                 HorizontalDivider(thickness = WaylineDimens.DividerThickness, color = colors.divider)
             }
 
-            // SECTION 2: Active Multi-Modal Route Comparison & Visual Timeline (Citymapper / Transit benchmark)
+            // 2. Active Route (compact mode pills + clean card with collapsible steps)
             if (activeRoadRoute != null) {
                 item(key = "trip_active_route") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 16.dp)
                             .animateContentSize(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Header row: Route title + live advice
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = WaylineDimens.ScreenGutter),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Route options",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.secondaryText
-                                )
-                                Text(
-                                    text = activeRoadRoute.destinationLabel,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = colors.mainText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            TextButton(
-                                onClick = {
-                                    onOpenCoAssistant("Compare train, metro, bus, and cab timings for ${activeRoadRoute.destinationLabel} right now")
-                                }
-                            ) {
-                                Text("Live timings", style = MaterialTheme.typography.labelLarge, color = colors.actionBlue)
-                            }
-                        }
-
-                        // Horizontal multi-modal vehicle/train comparison cards (trailing peek)
                         LazyRow(
-                            contentPadding = PaddingValues(start = WaylineDimens.ScreenGutter, end = 36.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            contentPadding = PaddingValues(horizontal = WaylineDimens.ScreenGutter),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(activeRoadRoute.transportOptions, key = { it.mode }) { option ->
-                                TransportOptionCard(
+                                CompactModePill(
                                     option = option,
                                     selected = activeRoadRoute.transportMode == option.mode,
                                     onClick = { onSelectTransportMode(option.mode) }
@@ -370,10 +322,9 @@ fun TripTabScreen(
                             }
                         }
 
-                        // Visual Route Timeline Card (Transit-style vertical rail + road legs + Show on Map)
                         Surface(
                             color = colors.sheetSurface,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             border = BorderStroke(0.6.dp, colors.hairlineBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -381,116 +332,101 @@ fun TripTabScreen(
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = transportModeIcon(activeRoadRoute.transportMode),
-                                            contentDescription = null,
-                                            tint = colors.actionBlue,
-                                            modifier = Modifier.size(16.dp)
+                                        Text(
+                                            text = activeRoadRoute.destinationLabel,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = colors.mainText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "${activeRoadRoute.durationLabel} · ${GeoMath.formatDistance(activeRoadRoute.distanceKm)}",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                            color = colors.mainText
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.secondaryText,
+                                            maxLines = 1
                                         )
                                     }
-                                    Text(
-                                        text = activeRoadRoute.estimatedCost,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.liveStatus
-                                    )
+                                    if (activeRoadRoute.estimatedCost.isNotBlank()) {
+                                        Text(
+                                            text = activeRoadRoute.estimatedCost,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.liveStatus
+                                        )
+                                    }
                                 }
 
-                                if (activeRoadRoute.departureAdvice.isNotBlank()) {
+                                UberMorphButton(
+                                    text = "Show on map",
+                                    onClick = { onShowRouteOnMap(activeRoadRoute) },
+                                    testTag = "trip_show_route_on_map_button",
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                if (activeRoadRoute.steps.isNotEmpty()) {
+                                    HorizontalDivider(
+                                        thickness = WaylineDimens.DividerThickness,
+                                        color = colors.divider
+                                    )
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(colors.softFill)
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                            .heightIn(min = 36.dp)
+                                            .clickable { showRouteSteps = !showRouteSteps },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = WaylineIcons.Clock,
-                                            contentDescription = null,
-                                            tint = colors.secondaryText,
-                                            modifier = Modifier.size(14.dp)
-                                        )
                                         Text(
-                                            text = activeRoadRoute.departureAdvice,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.mainText
+                                            text = "Steps (${activeRoadRoute.steps.size})",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.secondaryText
+                                        )
+                                        Icon(
+                                            imageVector = WaylineIcons.ChevronDown,
+                                            contentDescription = "Toggle route steps",
+                                            tint = colors.secondaryText,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
-                                }
 
-                                // Step-by-step vertical timeline
-                                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                                    activeRoadRoute.steps.forEachIndexed { idx, step ->
-                                        val isLast = idx == activeRoadRoute.steps.lastIndex
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                modifier = Modifier.width(16.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .padding(top = 4.dp)
-                                                        .size(9.dp)
-                                                        .clip(CircleShape)
-                                                        .background(
-                                                            if (isLast) colors.liveStatus else colors.actionBlue
-                                                        )
-                                                )
-                                                if (!isLast) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .width(2.dp)
-                                                            .height(34.dp)
-                                                            .background(colors.divider)
-                                                    )
-                                                }
-                                            }
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .padding(bottom = if (isLast) 0.dp else 10.dp)
-                                            ) {
+                                    AnimatedVisibility(visible = showRouteSteps) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            activeRoadRoute.steps.forEachIndexed { idx, step ->
+                                                val isLast = idx == activeRoadRoute.steps.lastIndex
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(7.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (isLast) colors.liveStatus else colors.actionBlue
+                                                            )
+                                                    )
                                                     Text(
                                                         text = step.instruction,
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         color = colors.mainText,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f)
                                                     )
-                                                    Spacer(modifier = Modifier.width(8.dp))
                                                     Text(
                                                         text = step.durationLabel,
-                                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                                        color = colors.secondaryText
-                                                    )
-                                                }
-                                                if (step.detail.isNotBlank()) {
-                                                    Text(
-                                                        text = step.detail,
-                                                        style = MaterialTheme.typography.labelSmall,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                         color = colors.secondaryText
                                                     )
                                                 }
@@ -498,47 +434,45 @@ fun TripTabScreen(
                                         }
                                     }
                                 }
-
-                                UberMorphButton(
-                                    text = "Show route on map",
-                                    onClick = { onShowRouteOnMap(activeRoadRoute) },
-                                    testTag = "trip_show_route_on_map_button",
-                                    modifier = Modifier.fillMaxWidth()
-                                )
                             }
                         }
                     }
                 }
             }
 
-            // SECTION 3: Live Trip Stopwatch & Accelerometer ETA HUD Card
+            // 3. Minimalist Live Timer Card
             item(key = "trip_stopwatch") {
                 Surface(
                     color = colors.sheetSurface,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(0.6.dp, colors.hairlineBorder),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = WaylineDimens.ScreenGutter, vertical = 16.dp)
+                        .padding(horizontal = WaylineDimens.ScreenGutter)
                         .animateContentSize()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (stopwatch.running) "Live tracker · Running" else "Live trip stopwatch",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (stopwatch.running) colors.liveStatus else colors.secondaryText
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (stopwatch.running) colors.liveStatus else colors.secondaryText.copy(alpha = 0.4f))
                                 )
                                 Text(
-                                    text = stopwatch.targetLabel.ifBlank { "Pick a destination above or long-press map" },
+                                    text = stopwatch.targetLabel.ifBlank { "Trip timer" },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.mainText,
                                     maxLines = 1,
@@ -548,19 +482,19 @@ fun TripTabScreen(
                             if (stopwatch.targetLat != null && stopwatch.targetLng != null) {
                                 TextButton(
                                     onClick = { onOpenTripTargetOnMap(stopwatch.targetLat, stopwatch.targetLng) },
-                                    modifier = Modifier.heightIn(min = 40.dp)
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.heightIn(min = 36.dp)
                                 ) {
                                     Text("Map", style = MaterialTheme.typography.labelLarge, color = colors.actionBlue)
                                 }
                             }
                         }
 
-                        // Rule 6 (Odometer Effect): Tabular rolling stopwatch readout
                         OdometerText(
                             text = GeoMath.formatStopwatch(stopwatch.elapsedMs),
                             style = MaterialTheme.typography.displaySmall.copy(
-                                fontSize = 38.sp,
-                                lineHeight = 44.sp,
+                                fontSize = 40.sp,
+                                lineHeight = 46.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = colors.mainText,
@@ -569,24 +503,18 @@ fun TripTabScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(24.dp)
                         ) {
-                            TripMetricColumn(
-                                label = "Remaining",
+                            TripStatItem(
+                                label = "Distance",
                                 value = GeoMath.formatDistance(stopwatch.distanceKm),
                                 valueColor = colors.mainText,
                                 modifier = Modifier.weight(1f)
                             )
-                            TripMetricColumn(
-                                label = "Live ETA",
+                            TripStatItem(
+                                label = "ETA",
                                 value = GeoMath.formatEtaMinutes(stopwatch.estimatedMinutesRemaining),
                                 valueColor = colors.actionBlue,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TripMetricColumn(
-                                label = "Peak",
-                                value = "${String.format(Locale.US, "%.1f", stopwatch.peakSpeedKmh)} km/h",
-                                valueColor = colors.mainText,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -618,48 +546,37 @@ fun TripTabScreen(
                             )
                         }
 
-                        // Rule 16 (Progressive Disclosure): collapsible raw sensor telemetry
                         HorizontalDivider(thickness = WaylineDimens.DividerThickness, color = colors.divider)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showRawTelemetry = !showRawTelemetry }
-                                .padding(vertical = 2.dp),
+                                .heightIn(min = 36.dp)
+                                .clickable { showSensors = !showSensors },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Motion & GPS sensors",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "Sensors & AI",
+                                style = MaterialTheme.typography.labelLarge,
                                 color = colors.secondaryText
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "${String.format(Locale.US, "%.1f", telemetry.fusedSpeedKmh)} km/h · ±${telemetry.accuracyMeters.toInt()} m",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = colors.mainText
-                                )
-                                Icon(
-                                    imageVector = WaylineIcons.ChevronDown,
-                                    contentDescription = "Toggle sensor details",
-                                    tint = colors.secondaryText,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = WaylineIcons.ChevronDown,
+                                contentDescription = "Toggle sensor details",
+                                tint = colors.secondaryText,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
 
-                        AnimatedVisibility(visible = showRawTelemetry || aiAccuracyState is AiTaskState.Success || aiAccuracyState is AiTaskState.Error) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TripCompactTelemetryLine(
-                                    label = "Accelerometer",
-                                    value = "${String.format(Locale.US, "%.2f", telemetry.accelLinearMs2)} m/s² · ${String.format(Locale.US, "%.2f", telemetry.accelGForce)} G"
+                        AnimatedVisibility(visible = showSensors || aiAccuracyState is AiTaskState.Success || aiAccuracyState is AiTaskState.Error) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TripKeyValueRow(
+                                    label = "Speed",
+                                    value = "${String.format(Locale.US, "%.1f", telemetry.fusedSpeedKmh)} km/h"
                                 )
-                                TripCompactTelemetryLine(
-                                    label = "GPS speed / precision",
-                                    value = "${String.format(Locale.US, "%.1f", telemetry.gpsSpeedKmh)} km/h · ±${telemetry.accuracyMeters.toInt()} m"
+                                TripKeyValueRow(
+                                    label = "GPS accuracy",
+                                    value = "±${telemetry.accuracyMeters.toInt()} m"
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -667,21 +584,22 @@ fun TripTabScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "AI GPS drift filter",
+                                        text = "AI precision",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.secondaryText
                                     )
                                     Surface(
                                         color = colors.softFill,
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier
+                                            .heightIn(min = 34.dp)
                                             .clickable(enabled = aiAccuracyState !is AiTaskState.Loading) {
                                                 onRunAiPrecisionBoost()
                                             }
                                             .testTag("ai_precision_boost_button")
                                     ) {
                                         Box(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (aiAccuracyState is AiTaskState.Loading) {
@@ -693,7 +611,7 @@ fun TripTabScreen(
                                             } else {
                                                 Text(
                                                     text = stringResource(R.string.ai_enhance_location),
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     color = colors.actionBlue
                                                 )
                                             }
@@ -704,7 +622,7 @@ fun TripTabScreen(
                                     is AiTaskState.Success -> {
                                         val res = aiAccuracyState.data
                                         Text(
-                                            text = "Calibrated (${res.motionState} · ${res.confidencePercent}%): ${res.insightSummary}",
+                                            text = "${res.motionState} · ${res.confidencePercent}% — ${res.insightSummary}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.liveStatus
                                         )
@@ -725,43 +643,35 @@ fun TripTabScreen(
                 }
             }
 
-            // SECTION 4: Clean Progressive-Disclosure Trip Plan Stops & Saved Stays
+            // 4. Minimal Collapsible Stops Drawer
             item(key = "trip_checklist_section") {
-                val expandedStops = checklist.isNotEmpty() || showStopsComposer
+                val expandedStops = checklist.isNotEmpty() || showStops
                 Surface(
                     color = colors.sheetSurface,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(0.5.dp, colors.hairlineBorder),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(0.6.dp, colors.hairlineBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = WaylineDimens.ScreenGutter)
                         .animateContentSize()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showStopsComposer = !showStopsComposer },
+                                .heightIn(min = 36.dp)
+                                .clickable { showStops = !showStops },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Saved stops & stays",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.mainText
-                                )
-                                if (!expandedStops) {
-                                    Text(
-                                        text = "Tap to add stops, or save stays from Co-pilot",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.secondaryText
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "Stops",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.mainText
+                            )
                             Text(
                                 text = if (checklist.isNotEmpty()) "${checklist.count { it.completed }}/${checklist.size}" else "+ Add",
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
@@ -806,6 +716,8 @@ fun TripTabScreen(
                                             textDecoration = if (stop.completed) TextDecoration.LineThrough else TextDecoration.None
                                         ),
                                         color = if (stop.completed) colors.secondaryText else colors.mainText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(
@@ -830,15 +742,15 @@ fun TripTabScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(42.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(colors.softFill)
                                         .padding(horizontal = 12.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     if (newStopText.isEmpty()) {
                                         Text(
-                                            text = "Add a stop, hotel or reminder…",
+                                            text = "Add a stop…",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colors.secondaryText
                                         )
@@ -878,79 +790,76 @@ fun TripTabScreen(
                 }
             }
 
-            // SECTION 5: Trip History
-            item(key = "trip_history_header") {
-                Text(
-                    text = "History",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.secondaryText,
-                    modifier = Modifier.padding(
-                        start = WaylineDimens.ScreenGutter,
-                        end = WaylineDimens.ScreenGutter,
-                        top = 22.dp,
-                        bottom = 8.dp
-                    )
-                )
-            }
-
-            if (tripHistory.isEmpty()) {
-                item(key = "trip_history_empty") {
-                    Text(
-                        text = "Completed stopwatch runs appear here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.secondaryText,
-                        modifier = Modifier.padding(horizontal = WaylineDimens.ScreenGutter, vertical = 4.dp)
-                    )
-                }
-            } else {
-                items(tripHistory, key = { it.id }) { entry ->
-                    Column(
+            // 5. Minimal Collapsible History Drawer (only clutters nothing when empty)
+            if (tripHistory.isNotEmpty()) {
+                item(key = "trip_history_card") {
+                    Surface(
+                        color = colors.sheetSurface,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(0.6.dp, colors.hairlineBorder),
                         modifier = Modifier
-                            .animateItem()
-                            .background(colors.sheetSurface)
+                            .fillMaxWidth()
+                            .padding(horizontal = WaylineDimens.ScreenGutter)
+                            .animateContentSize()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 64.dp)
-                                .clickable(enabled = entry.targetLat != null && entry.targetLng != null) {
-                                    if (entry.targetLat != null && entry.targetLng != null) {
-                                        onOpenTripTargetOnMap(entry.targetLat, entry.targetLng)
-                                    }
-                                }
-                                .padding(horizontal = WaylineDimens.ScreenGutter, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 36.dp)
+                                    .clickable { showHistory = !showHistory },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = entry.destinationLabel,
+                                    text = "History",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = colors.mainText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = colors.mainText
                                 )
                                 Text(
-                                    text = "${GeoMath.formatStopwatch(entry.elapsedMs)} · Peak ${String.format(Locale.US, "%.1f", entry.peakSpeedKmh)} km/h",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    text = "${tripHistory.size}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                     color = colors.secondaryText
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = GeoMath.formatDistance(entry.distanceKm),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = colors.secondaryText
-                            )
+
+                            AnimatedVisibility(visible = showHistory) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    tripHistory.take(8).forEach { entry ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 44.dp)
+                                                .clickable(enabled = entry.targetLat != null && entry.targetLng != null) {
+                                                    if (entry.targetLat != null && entry.targetLng != null) {
+                                                        onOpenTripTargetOnMap(entry.targetLat, entry.targetLng)
+                                                    }
+                                                },
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = entry.destinationLabel,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.mainText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Text(
+                                                text = "${GeoMath.formatStopwatch(entry.elapsedMs)} · ${GeoMath.formatDistance(entry.distanceKm)}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                color = colors.secondaryText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        HorizontalDivider(
-                            thickness = WaylineDimens.DividerThickness,
-                            color = colors.divider,
-                            modifier = Modifier.padding(horizontal = WaylineDimens.ScreenGutter)
-                        )
                     }
                 }
             }
@@ -959,38 +868,34 @@ fun TripTabScreen(
 }
 
 @Composable
-private fun QuickDestinationChip(
+private fun QuickPickPill(
     label: String,
-    subtitle: String,
     onClick: () -> Unit
 ) {
     val colors = WaylineTheme.colors
     Surface(
         color = colors.softFill,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.clickable(onClick = onClick)
+        shape = RoundedCornerShape(50),
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .clickable(onClick = onClick)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Box(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.mainText
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = colors.secondaryText
+                color = colors.mainText,
+                maxLines = 1
             )
         }
     }
 }
 
 @Composable
-private fun TransportOptionCard(
+private fun CompactModePill(
     option: TransportModeOption,
     selected: Boolean,
     onClick: () -> Unit
@@ -1005,59 +910,40 @@ private fun TransportOptionCard(
         shape = RoundedCornerShape(14.dp),
         border = if (selected) null else BorderStroke(0.6.dp, colors.hairlineBorder),
         modifier = Modifier
-            .width(142.dp)
             .clickable(onClick = onClick)
             .testTag("transport_mode_${option.mode.lowercase(Locale.US)}")
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = transportModeIcon(option.mode),
-                    contentDescription = option.mode,
-                    tint = contentColor,
-                    modifier = Modifier.size(16.dp)
+            Icon(
+                imageVector = transportModeIcon(option.mode),
+                contentDescription = option.mode,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = option.durationLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = contentColor,
+                    maxLines = 1
                 )
-                if (option.recommended) {
-                    Text(
-                        text = "Best",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) Color(0xFF79D8A4) else colors.liveStatus
-                    )
-                }
+                Text(
+                    text = option.mode,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subColor,
+                    maxLines = 1
+                )
             }
-            Text(
-                text = option.durationLabel,
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                color = contentColor,
-                maxLines = 1
-            )
-            Text(
-                text = "${option.mode} · ${option.costEstimate}",
-                style = MaterialTheme.typography.labelSmall,
-                color = subColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = option.timingHint,
-                style = MaterialTheme.typography.labelSmall,
-                color = subColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
 
 @Composable
-private fun TripMetricColumn(
+private fun TripStatItem(
     label: String,
     value: String,
     valueColor: Color,
@@ -1079,7 +965,7 @@ private fun TripMetricColumn(
 }
 
 @Composable
-private fun TripCompactTelemetryLine(
+private fun TripKeyValueRow(
     label: String,
     value: String
 ) {

@@ -252,9 +252,9 @@ fun WaylineHomeScreen(
             .background(colors.sheetSurface)
     ) {
         val totalHeight = maxHeight
-        val peekHeight = 116.dp
-        val halfHeight = (totalHeight * 0.36f).coerceIn(230.dp, 310.dp)
-        val expandedHeight = (totalHeight * 0.72f).coerceAtLeast(420.dp)
+        val peekHeight = 86.dp
+        val halfHeight = (totalHeight * 0.42f).coerceIn(270.dp, 360.dp)
+        val expandedHeight = (totalHeight * 0.74f).coerceAtLeast(440.dp)
 
         val detentTargetHeight = when (sheetDetent) {
             SheetDetent.PEEK -> peekHeight
@@ -295,7 +295,7 @@ fun WaylineHomeScreen(
             thisPhoneDeviceId = viewModel.thisPhoneDeviceId,
             meetupOrigins = meetupOrigins,
             meetupResult = meetupResult,
-            bottomContentPadding = effectiveSheetHeight + WaylineDimens.BottomBarHeight + if (activeTab == WaylineTab.CIRCLE) 70.dp else 18.dp,
+            bottomContentPadding = effectiveSheetHeight + WaylineDimens.BottomBarHeight + if (activeTab == WaylineTab.CIRCLE) 82.dp else 18.dp,
             onSelectFriend = { friend -> viewModel.selectFriendOnMap(friend, launchEta = false) },
             onSelectDevice = { dev ->
                 viewModel.selectTab(WaylineTab.DEVICES)
@@ -893,6 +893,55 @@ fun WaylineHomeScreen(
                     }
 
                     // Draggable People / Member Detail Sheet sitting directly above the tab bar
+                    val circleSheetDragModifier = Modifier.pointerInput(peekHeight, halfHeight, expandedHeight, sheetDetent) {
+                        var startDp = detentTargetHeight.value
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                isDraggingSheet = true
+                                startDp = detentTargetHeight.value
+                                dragHeightOverrideDp = startDp
+                            },
+                            onVerticalDrag = { change, dragAmountPx ->
+                                change.consume()
+                                val deltaDp = with(density) { (-dragAmountPx).toDp().value }
+                                val current = dragHeightOverrideDp ?: startDp
+                                dragHeightOverrideDp = (current + deltaDp)
+                                    .coerceIn(peekHeight.value, expandedHeight.value)
+                            },
+                            onDragEnd = {
+                                val finalDp = dragHeightOverrideDp ?: startDp
+                                val movedDp = finalDp - startDp
+                                val target = when {
+                                    movedDp > 24f -> when (sheetDetent) {
+                                        SheetDetent.PEEK -> if (finalDp > (halfHeight.value + expandedHeight.value) / 2f) SheetDetent.EXPANDED else SheetDetent.HALF
+                                        SheetDetent.HALF -> SheetDetent.EXPANDED
+                                        SheetDetent.EXPANDED -> SheetDetent.EXPANDED
+                                    }
+                                    movedDp < -24f -> when (sheetDetent) {
+                                        SheetDetent.EXPANDED -> if (finalDp < (peekHeight.value + halfHeight.value) / 2f) SheetDetent.PEEK else SheetDetent.HALF
+                                        SheetDetent.HALF -> SheetDetent.PEEK
+                                        SheetDetent.PEEK -> SheetDetent.PEEK
+                                    }
+                                    else -> {
+                                        val candidates = listOf(
+                                            SheetDetent.PEEK to peekHeight.value,
+                                            SheetDetent.HALF to halfHeight.value,
+                                            SheetDetent.EXPANDED to expandedHeight.value
+                                        )
+                                        candidates.minByOrNull { abs(it.second - finalDp) }?.first ?: sheetDetent
+                                    }
+                                }
+                                viewModel.setSheetDetent(target)
+                                dragHeightOverrideDp = null
+                                isDraggingSheet = false
+                            },
+                            onDragCancel = {
+                                dragHeightOverrideDp = null
+                                isDraggingSheet = false
+                            }
+                        )
+                    }
+
                     Surface(
                         color = colors.sheetSurface,
                         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -900,46 +949,16 @@ fun WaylineHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(effectiveSheetHeight)
+                            .then(if (sheetDetent == SheetDetent.PEEK) circleSheetDragModifier else Modifier)
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Rule 4 (Direct Manipulation) + Rule 9 (Elevation lift): 1:1 finger-tracking drag handle
+                            // Responsive grabber bar: swipe up/down smoothly or tap to expand/collapse
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .pointerInput(peekHeight, halfHeight, expandedHeight, sheetDetent) {
-                                        detectVerticalDragGestures(
-                                            onDragStart = {
-                                                isDraggingSheet = true
-                                                dragHeightOverrideDp = detentTargetHeight.value
-                                            },
-                                            onVerticalDrag = { change, dragAmountPx ->
-                                                change.consume()
-                                                val deltaDp = with(density) { (-dragAmountPx).toDp().value }
-                                                val current = dragHeightOverrideDp ?: detentTargetHeight.value
-                                                dragHeightOverrideDp = (current + deltaDp)
-                                                    .coerceIn(peekHeight.value, expandedHeight.value)
-                                            },
-                                            onDragEnd = {
-                                                val finalDp = dragHeightOverrideDp ?: detentTargetHeight.value
-                                                val candidates = listOf(
-                                                    SheetDetent.PEEK to peekHeight.value,
-                                                    SheetDetent.HALF to halfHeight.value,
-                                                    SheetDetent.EXPANDED to expandedHeight.value
-                                                )
-                                                val nearest = candidates.minByOrNull { abs(it.second - finalDp) }?.first
-                                                    ?: SheetDetent.HALF
-                                                viewModel.setSheetDetent(nearest)
-                                                dragHeightOverrideDp = null
-                                                isDraggingSheet = false
-                                            },
-                                            onDragCancel = {
-                                                dragHeightOverrideDp = null
-                                                isDraggingSheet = false
-                                            }
-                                        )
-                                    }
+                                    .then(circleSheetDragModifier)
                                     .clickable { viewModel.cycleSheetDetent() }
-                                    .padding(vertical = 11.dp)
+                                    .padding(vertical = 10.dp)
                                     .testTag("sheet_grabber_handle"),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -988,6 +1007,48 @@ fun WaylineHomeScreen(
                 }
 
                 WaylineTab.DEVICES -> {
+                    val devicesSheetDragModifier = Modifier.pointerInput(peekHeight, halfHeight, expandedHeight, sheetDetent) {
+                        var startDp = detentTargetHeight.value
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                isDraggingSheet = true
+                                startDp = detentTargetHeight.value
+                                dragHeightOverrideDp = startDp
+                            },
+                            onVerticalDrag = { change, dragAmountPx ->
+                                change.consume()
+                                val deltaDp = with(density) { (-dragAmountPx).toDp().value }
+                                val current = dragHeightOverrideDp ?: startDp
+                                dragHeightOverrideDp = (current + deltaDp)
+                                    .coerceIn(peekHeight.value, expandedHeight.value)
+                            },
+                            onDragEnd = {
+                                val finalDp = dragHeightOverrideDp ?: startDp
+                                val movedDp = finalDp - startDp
+                                val target = when {
+                                    movedDp > 24f -> when (sheetDetent) {
+                                        SheetDetent.PEEK -> SheetDetent.HALF
+                                        SheetDetent.HALF -> SheetDetent.EXPANDED
+                                        SheetDetent.EXPANDED -> SheetDetent.EXPANDED
+                                    }
+                                    movedDp < -24f -> when (sheetDetent) {
+                                        SheetDetent.EXPANDED -> SheetDetent.HALF
+                                        SheetDetent.HALF -> SheetDetent.PEEK
+                                        SheetDetent.PEEK -> SheetDetent.PEEK
+                                    }
+                                    else -> sheetDetent
+                                }
+                                viewModel.setSheetDetent(target)
+                                dragHeightOverrideDp = null
+                                isDraggingSheet = false
+                            },
+                            onDragCancel = {
+                                dragHeightOverrideDp = null
+                                isDraggingSheet = false
+                            }
+                        )
+                    }
+
                     // Clean Find My-style draggable bottom sheet over the live map
                     Surface(
                         color = colors.sheetSurface,
@@ -996,45 +1057,15 @@ fun WaylineHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(effectiveSheetHeight)
+                            .then(if (sheetDetent == SheetDetent.PEEK) devicesSheetDragModifier else Modifier)
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .pointerInput(peekHeight, halfHeight, expandedHeight, sheetDetent) {
-                                        detectVerticalDragGestures(
-                                            onDragStart = {
-                                                isDraggingSheet = true
-                                                dragHeightOverrideDp = detentTargetHeight.value
-                                            },
-                                            onVerticalDrag = { change, dragAmountPx ->
-                                                change.consume()
-                                                val deltaDp = with(density) { (-dragAmountPx).toDp().value }
-                                                val current = dragHeightOverrideDp ?: detentTargetHeight.value
-                                                dragHeightOverrideDp = (current + deltaDp)
-                                                    .coerceIn(peekHeight.value, expandedHeight.value)
-                                            },
-                                            onDragEnd = {
-                                                val finalDp = dragHeightOverrideDp ?: detentTargetHeight.value
-                                                val candidates = listOf(
-                                                    SheetDetent.PEEK to peekHeight.value,
-                                                    SheetDetent.HALF to halfHeight.value,
-                                                    SheetDetent.EXPANDED to expandedHeight.value
-                                                )
-                                                val nearest = candidates.minByOrNull { abs(it.second - finalDp) }?.first
-                                                    ?: SheetDetent.HALF
-                                                viewModel.setSheetDetent(nearest)
-                                                dragHeightOverrideDp = null
-                                                isDraggingSheet = false
-                                            },
-                                            onDragCancel = {
-                                                dragHeightOverrideDp = null
-                                                isDraggingSheet = false
-                                            }
-                                        )
-                                    }
+                                    .then(devicesSheetDragModifier)
                                     .clickable { viewModel.cycleSheetDetent() }
-                                    .padding(vertical = 11.dp)
+                                    .padding(vertical = 10.dp)
                                     .testTag("devices_sheet_grabber_handle"),
                                 contentAlignment = Alignment.Center
                             ) {

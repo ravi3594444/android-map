@@ -134,11 +134,11 @@ fun SpatialMapCanvas(
     var useFreeTileFallback by remember(hasGoogleKey) { mutableStateOf(!hasGoogleKey) }
     var googleMapLoaded by remember(hasGoogleKey) { mutableStateOf(false) }
 
-    // Watchdog: if Google Maps fails to load tiles (rate-limit, quota, restricted key, or offline),
-    // automatically fail over to CARTO Voyager -> OpenStreetMap -> CARTO Light!
+    // Watchdog: give Google Maps 15s to initialize on cold mobile connections before failing over
+    // to free Esri Street / OpenStreetMap tiles (zero API key required).
     LaunchedEffect(hasGoogleKey, useFreeTileFallback, googleMapLoaded) {
         if (hasGoogleKey && !useFreeTileFallback && !googleMapLoaded) {
-            delay(8_000L)
+            delay(15_000L)
             if (!googleMapLoaded) {
                 useFreeTileFallback = true
             }
@@ -164,24 +164,6 @@ fun SpatialMapCanvas(
                 onMapLoaded = { googleMapLoaded = true },
                 modifier = Modifier.fillMaxSize()
             )
-            // Compact 1-tap switch to free CARTO / OpenStreetMap street tiles anytime
-            Surface(
-                color = PureWhite.copy(alpha = 0.90f),
-                shape = RoundedCornerShape(50),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = bottomContentPadding + 10.dp)
-                    .clickable { useFreeTileFallback = true }
-            ) {
-                Text(
-                    text = "Google Maps · Switch to OSM",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MainTextLight.copy(alpha = 0.78f),
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                )
-            }
         }
     } else {
         TacticalPerspectiveMapEngine(
@@ -1460,47 +1442,49 @@ private fun TacticalPerspectiveMapEngine(
             }
         }
 
-        // Attribution & 1-tap failover provider switcher (CARTO Voyager <-> OpenStreetMap <-> CARTO Light)
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = bottomContentPadding + 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = PureWhite.copy(alpha = 0.90f),
-                shape = RoundedCornerShape(50),
-                shadowElevation = 2.dp,
-                modifier = Modifier.clickable { tileRepository.cycleProvider() }
+        // Subtle map attribution & 1-tap switcher tucked cleanly at top-left below the floating pill (zero bottom overlap)
+        if (mapState.activeRoadRoute == null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 16.dp, top = 112.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (hasLiveStreetTiles) {
-                        "${activeTileProvider.label} · ${activeTileProvider.attribution}"
-                    } else {
-                        "Offline Grid · Tap to retry OSM"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MainTextLight.copy(alpha = 0.80f),
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                )
-            }
-            if (canRetryGoogleMaps) {
                 Surface(
-                    color = PureWhite.copy(alpha = 0.90f),
+                    color = PureWhite.copy(alpha = 0.88f),
                     shape = RoundedCornerShape(50),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.clickable(onClick = onRetryGoogleMaps)
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.clickable { tileRepository.cycleProvider() }
                 ) {
                     Text(
-                        text = "Google",
+                        text = if (hasLiveStreetTiles) {
+                            "${activeTileProvider.label} · ${activeTileProvider.attribution}"
+                        } else {
+                            "Offline Grid · Retry"
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionBlueLight,
+                        color = MainTextLight.copy(alpha = 0.72f),
                         fontSize = 10.sp,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
+                }
+                if (canRetryGoogleMaps) {
+                    Surface(
+                        color = PureWhite.copy(alpha = 0.88f),
+                        shape = RoundedCornerShape(50),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier.clickable(onClick = onRetryGoogleMaps)
+                    ) {
+                        Text(
+                            text = "Google",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ActionBlueLight,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
