@@ -61,6 +61,19 @@ export function HeroMeadow({ apkUrl, releaseLabel }: HeroMeadowProps) {
           className="pointer-events-none absolute inset-0 z-0 h-full w-full block"
         />
 
+        {/* Top-left brand mark in the exact same thin Manrope font as "Stay Connected" */}
+        <div className="pointer-events-none absolute left-5 top-5 z-30 select-none sm:left-8 sm:top-7 lg:left-10 lg:top-8">
+          <span
+            className="font-manrope-thin block text-[clamp(1.55rem,3vw,2.55rem)] leading-none tracking-[-0.035em] text-white"
+            style={{
+              textShadow:
+                "0 2px 12px rgba(10,56,124,0.36), 0 10px 28px rgba(10,56,124,0.24)",
+            }}
+          >
+            22ndx ai
+          </span>
+        </div>
+
         {/* LAYER 1 (z-10): Clean Thin Manrope "Stay Connected" positioned along the curved 3D meadow crest
             so ONLY the bottom ~22-28% sits behind the short velvety grass ridge while ~75% stays crystal clear */}
         <div className="pointer-events-none absolute inset-x-0 bottom-[36.5%] z-10 mx-auto flex w-full max-w-6xl flex-col items-center px-4 text-center select-none sm:bottom-[35.5%] sm:px-6 lg:bottom-[34.5%]">
