@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,8 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,14 +47,21 @@ import com.example.ui.components.WaylineLogoRevealSplash
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.WaylineHomeScreen
 import com.example.ui.theme.WaylineTheme
+import com.example.widget.CoPilotAppWidgetProvider
 import com.google.firebase.auth.FirebaseAuth
 
 class MainActivity : ComponentActivity() {
+    private val widgetCoPilotTrigger = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // STEP 1: Mandatory App Check configuration with launch intent BEFORE Compose UI or Firebase calls
         configureAppCheck(this, intent)
+
+        if (intent?.getBooleanExtra(CoPilotAppWidgetProvider.EXTRA_OPEN_COPILOT, false) == true) {
+            widgetCoPilotTrigger.intValue += 1
+        }
 
         // Crisp light status & navigation bars matching the calibrated off-white Quick Map theme
         enableEdgeToEdge(
@@ -67,23 +77,31 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             WaylineTheme(darkTheme = false) {
-                QuickMapAppRoot()
+                QuickMapAppRoot(widgetCoPilotTrigger = widgetCoPilotTrigger.intValue)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(CoPilotAppWidgetProvider.EXTRA_OPEN_COPILOT, false)) {
+            widgetCoPilotTrigger.intValue += 1
         }
     }
 }
 
 @Composable
-private fun QuickMapAppRoot() {
+private fun QuickMapAppRoot(widgetCoPilotTrigger: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val firebaseAuth = remember { getFirebaseAuthOrNull() }
     var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
-    var showLogoReveal by remember { mutableStateOf(true) }
-    var loginRevealStarted by remember { mutableStateOf(false) }
-    var enteredPreviewMode by remember { mutableStateOf(false) }
+    var showLogoReveal by remember { mutableStateOf(widgetCoPilotTrigger == 0) }
+    var loginRevealStarted by remember { mutableStateOf(widgetCoPilotTrigger > 0) }
+    var enteredPreviewMode by remember { mutableStateOf(widgetCoPilotTrigger > 0 && firebaseAuth?.currentUser == null) }
 
     DisposableEffect(firebaseAuth) {
         if (firebaseAuth == null) {
@@ -139,6 +157,11 @@ private fun QuickMapAppRoot() {
                         }
                     }
                 )
+                LaunchedEffect(widgetCoPilotTrigger) {
+                    if (widgetCoPilotTrigger > 0) {
+                        viewModel.openCoAssistant(null)
+                    }
+                }
                 AnimatedVisibility(
                     visible = true,
                     enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.98f, animationSpec = tween(260))

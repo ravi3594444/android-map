@@ -66,8 +66,9 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          if [ -n "$MAPS_API_KEY" ]; then
-            printf "MAPS_API_KEY=%s\n" "$MAPS_API_KEY" > .env
+          CLEAN_MAPS_KEY="$(printf "%s" "$MAPS_API_KEY" | tr -d '\r\n ')"
+          if [ -n "$CLEAN_MAPS_KEY" ]; then
+            printf "MAPS_API_KEY=%s\n" "$CLEAN_MAPS_KEY" > .env
           elif [ -f .env.example ]; then
             echo "::warning::MAPS_API_KEY secret is not set in GitHub Actions; falling back to placeholder (.env.example)."
             cp .env.example .env

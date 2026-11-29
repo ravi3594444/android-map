@@ -91,6 +91,7 @@ class SensorLocationService(context: Context) {
     private var locationUpdatesActive = false
     private var networkFallbackActive = false
     private var lastDiskPersistMs = 0L
+    private var lastTelemetryEmitMs = 0L
 
     // Deduplicated per discharge cycle for 15%, 10%, 5% low-battery cloud pin checkpoints
     private val firedBatteryThresholds = mutableSetOf<Int>()
@@ -157,21 +158,31 @@ class SensorLocationService(context: Context) {
                 integratedAccelSpeedMs
             }
 
-            _telemetry.update { current ->
-                val updatedSource = when {
-                    nowStationary && current.hasLiveGpsFix -> LocationSourceMode.STATIONARY_POWER_SAVER
-                    !nowStationary && current.locationSource == LocationSourceMode.STATIONARY_POWER_SAVER ->
-                        if (isSatelliteGpsEnabled()) LocationSourceMode.GPS_SATELLITE else LocationSourceMode.WIFI_CELL_NETWORK
-                    else -> current.locationSource
+            val fusedKmh = (fusedMs * 3.6).coerceIn(0.0, 350.0)
+            val prevSnapshot = _telemetry.value
+            val speedDelta = kotlin.math.abs(fusedKmh - prevSnapshot.fusedSpeedKmh)
+            val shouldEmit = (nowStationary != wasStationary) ||
+                speedDelta >= 0.8 ||
+                (nowMs - lastTelemetryEmitMs) >= 950L
+
+            if (shouldEmit) {
+                lastTelemetryEmitMs = nowMs
+                _telemetry.update { current ->
+                    val updatedSource = when {
+                        nowStationary && current.hasLiveGpsFix -> LocationSourceMode.STATIONARY_POWER_SAVER
+                        !nowStationary && current.locationSource == LocationSourceMode.STATIONARY_POWER_SAVER ->
+                            if (isSatelliteGpsEnabled()) LocationSourceMode.GPS_SATELLITE else LocationSourceMode.WIFI_CELL_NETWORK
+                        else -> current.locationSource
+                    }
+                    current.copy(
+                        accelLinearMs2 = linearMag,
+                        accelGForce = gForce,
+                        fusedSpeedKmh = fusedKmh,
+                        isStationary = nowStationary,
+                        locationSource = updatedSource,
+                        sampleTimestampMs = nowMs
+                    )
                 }
-                current.copy(
-                    accelLinearMs2 = linearMag,
-                    accelGForce = gForce,
-                    fusedSpeedKmh = (fusedMs * 3.6).coerceIn(0.0, 350.0),
-                    isStationary = nowStationary,
-                    locationSource = updatedSource,
-                    sampleTimestampMs = nowMs
-                )
             }
 
             // Reconfigure location polling cadence only when stationary state flips
@@ -560,7 +571,7 @@ class SensorLocationService(context: Context) {
         val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
             ?: sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (sensor != null) {
-            sensorManager.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_UI)
+            sensorManager.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
             sensorRegistered = true
         } else {
             Log.w(TAG, "No hardware accelerometer sensor available on device.")

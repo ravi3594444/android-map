@@ -172,6 +172,7 @@ fun WaylineHomeScreen(
     var showAddDevice by remember { mutableStateOf(false) }
     var nearbyRadarDeviceId by remember { mutableStateOf<String?>(null) }
     var pendingEnableRelayAfterPerm by remember { mutableStateOf(false) }
+    var mapDiagnosticsRequestId by remember { mutableStateOf(0) }
 
     val friends = (friendsState as? UiState.Success)?.data.orEmpty()
     val profile = (profileState as? UiState.Success)?.data
@@ -295,7 +296,9 @@ fun WaylineHomeScreen(
             thisPhoneDeviceId = viewModel.thisPhoneDeviceId,
             meetupOrigins = meetupOrigins,
             meetupResult = meetupResult,
-            bottomContentPadding = effectiveSheetHeight + WaylineDimens.BottomBarHeight + if (activeTab == WaylineTab.CIRCLE) 82.dp else 18.dp,
+            bottomContentPadding = detentTargetHeight + WaylineDimens.BottomBarHeight + 16.dp,
+            openDiagnosticsRequestId = mapDiagnosticsRequestId,
+            onCopiedNotice = viewModel::showBannerMessage,
             onSelectFriend = { friend -> viewModel.selectFriendOnMap(friend, launchEta = false) },
             onSelectDevice = { dev ->
                 viewModel.selectTab(WaylineTab.DEVICES)
@@ -750,6 +753,30 @@ fun WaylineHomeScreen(
                                     }
                                 }
                             }
+
+                            HorizontalDivider(
+                                thickness = WaylineDimens.DividerThickness,
+                                color = colors.divider
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.softFill)
+                                    .clickable {
+                                        showLayersPopover = false
+                                        mapDiagnosticsRequestId += 1
+                                    }
+                                    .testTag("open_map_diagnostics_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Map diagnostics & engine",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.actionBlue
+                                )
+                            }
                         }
                     }
                 }
@@ -872,9 +899,9 @@ fun WaylineHomeScreen(
         ) {
             when (activeTab) {
                 WaylineTab.CIRCLE -> {
-                    // Floating AI Co-pilot Map Widget right above the bottom sheet (hidden when expanded or layers open)
+                    // Only show Co-pilot pin strip if Co-pilot actively pinned places on the map
                     AnimatedVisibility(
-                        visible = sheetDetent != SheetDetent.EXPANDED && !showLayersPopover && selectedMember == null,
+                        visible = mapState.coPilotPins.isNotEmpty() && sheetDetent != SheetDetent.EXPANDED && !showLayersPopover && selectedMember == null,
                         enter = fadeIn(tween(160)),
                         exit = fadeOut(tween(120))
                     ) {

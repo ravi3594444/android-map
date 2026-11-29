@@ -160,6 +160,12 @@ class SlippyTileRepository(context: Context) {
     private val _tileRevision = MutableStateFlow(0)
     val tileRevision: StateFlow<Int> = _tileRevision.asStateFlow()
 
+    private val _loadedTileCount = MutableStateFlow(0)
+    val loadedTileCount: StateFlow<Int> = _loadedTileCount.asStateFlow()
+
+    private val _lastTileError = MutableStateFlow<String?>(null)
+    val lastTileError: StateFlow<String?> = _lastTileError.asStateFlow()
+
     fun cycleProvider() {
         val values = FreeTileProvider.entries
         val next = values[(values.indexOf(_preferredProvider.value) + 1) % values.size]
@@ -214,6 +220,8 @@ class SlippyTileRepository(context: Context) {
                 if (bmp != null) {
                     memoryCache.put(key, bmp)
                     _activeProvider.value = provider
+                    _loadedTileCount.value = memoryCache.size()
+                    _lastTileError.value = null
                     _tileRevision.value += 1
                     return
                 } else {
@@ -232,17 +240,24 @@ class SlippyTileRepository(context: Context) {
                 httpClient.newCall(request).execute().use { response ->
                     val code = response.code
                     if (code == 429 || code == 403 || code in 500..599) {
-                        // Rate limited or temporarily unavailable -> put provider on 60s cooldown & fail over!
+                        _lastTileError.value = "${provider.label}: HTTP $code"
                         cooldownUntilMs[provider] = System.currentTimeMillis() + RATE_LIMIT_COOLDOWN_MS
                         return@use false
                     }
                     if (!response.isSuccessful) {
+                        _lastTileError.value = "${provider.label}: HTTP $code"
                         return@use false
                     }
                     val bytes = response.body?.bytes() ?: return@use false
-                    if (bytes.size < 128) return@use false
+                    if (bytes.size < 128) {
+                        _lastTileError.value = "${provider.label}: empty tile (${bytes.size}B)"
+                        return@use false
+                    }
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                        ?: return@use false
+                        ?: run {
+                            _lastTileError.value = "${provider.label}: invalid image bytes"
+                            return@use false
+                        }
 
                     memoryCache.put(key, bmp)
                     runCatching {
@@ -250,10 +265,13 @@ class SlippyTileRepository(context: Context) {
                         trimDiskCacheIfNeeded()
                     }
                     _activeProvider.value = provider
+                    _loadedTileCount.value = memoryCache.size()
+                    _lastTileError.value = null
                     _tileRevision.value += 1
                     true
                 }
-            }.getOrElse {
+            }.getOrElse { err ->
+                _lastTileError.value = "${provider.label}: ${err.javaClass.simpleName} (${err.message?.take(48) ?: "network error"})"
                 cooldownUntilMs[provider] = System.currentTimeMillis() + NETWORK_ERROR_COOLDOWN_MS
                 false
             }

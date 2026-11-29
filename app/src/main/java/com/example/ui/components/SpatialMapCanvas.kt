@@ -105,12 +105,29 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+import android.content.Context
+import com.google.android.gms.maps.MapsInitializer
+
+private const val MAP_PREFS_NAME = "quickmap_map_prefs"
+private const val KEY_PREFER_FREE_MAP = "prefer_free_street_map"
+
 private fun isRealMapsKeyConfigured(): Boolean {
-    val key = BuildConfig.MAPS_API_KEY
+    val key = BuildConfig.MAPS_API_KEY.trim()
     return key.isNotBlank() &&
         !key.equals("YOUR_GOOGLE_MAPS_API_KEY", ignoreCase = true) &&
         !key.startsWith("MY_") &&
         key.length >= 20
+}
+
+@Composable
+private fun rememberUpdatedMarkerState(key: Any, position: LatLng): MarkerState {
+    val state = remember(key) { MarkerState(position = position) }
+    LaunchedEffect(position.latitude, position.longitude) {
+        if (state.position != position) {
+            state.position = position
+        }
+    }
+    return state
 }
 
 @Composable
@@ -124,29 +141,76 @@ fun SpatialMapCanvas(
     meetupOrigins: List<MeetupOriginPoint>,
     meetupResult: MeetupCalculationResult?,
     bottomContentPadding: Dp = 180.dp,
+    openDiagnosticsRequestId: Int = 0,
+    onCopiedNotice: (String) -> Unit = {},
     onSelectFriend: (ConnectedFriend) -> Unit,
     onSelectDevice: (TrackedDevice) -> Unit = {},
     onMapLongClickSetDestination: (Double, Double) -> Unit,
     onSelectCoPilotPin: (CoPilotMapPin) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val mapPrefs = remember(context) {
+        context.getSharedPreferences(MAP_PREFS_NAME, Context.MODE_PRIVATE)
+    }
     val hasGoogleKey = remember { isRealMapsKeyConfigured() }
-    var useFreeTileFallback by remember(hasGoogleKey) { mutableStateOf(!hasGoogleKey) }
+    var preferFreeStreetMap by remember(hasGoogleKey) {
+        mutableStateOf(
+            if (!hasGoogleKey) true
+            else mapPrefs.getBoolean(KEY_PREFER_FREE_MAP, false)
+        )
+    }
     var googleMapLoaded by remember(hasGoogleKey) { mutableStateOf(false) }
+    var googleMapTimedOut by remember(hasGoogleKey) { mutableStateOf(false) }
+    var googleSlowWarning by remember(hasGoogleKey) { mutableStateOf(false) }
+    var googleRendererStatus by remember { mutableStateOf("Initializing…") }
+    var showDiagnosticsSheet by remember { mutableStateOf(false) }
 
-    // Watchdog: give Google Maps 15s to initialize on cold mobile connections before failing over
-    // to free Esri Street / OpenStreetMap tiles (zero API key required).
-    LaunchedEffect(hasGoogleKey, useFreeTileFallback, googleMapLoaded) {
-        if (hasGoogleKey && !useFreeTileFallback && !googleMapLoaded) {
-            delay(15_000L)
-            if (!googleMapLoaded) {
-                useFreeTileFallback = true
-            }
+    val tileRepository = remember(context) { SlippyTileRepository(context) }
+    val loadedFreeTiles by tileRepository.loadedTileCount.collectAsState()
+    val lastFreeTileError by tileRepository.lastTileError.collectAsState()
+    val activeTileProvider by tileRepository.activeProvider.collectAsState()
+
+    LaunchedEffect(openDiagnosticsRequestId) {
+        if (openDiagnosticsRequestId > 0) {
+            showDiagnosticsSheet = true
         }
     }
 
-    if (hasGoogleKey && !useFreeTileFallback) {
-        Box(modifier = modifier.fillMaxSize()) {
+    LaunchedEffect(context) {
+        runCatching {
+            MapsInitializer.initialize(context.applicationContext, MapsInitializer.Renderer.LATEST) { renderer ->
+                googleRendererStatus = renderer.name
+            }
+        }.onFailure { err ->
+            googleRendererStatus = "Init error: ${err.message ?: err.javaClass.simpleName}"
+        }
+    }
+
+    // Watchdog: warn after 5s and fail over after 11s if Google Maps fails to initialize
+    LaunchedEffect(hasGoogleKey, preferFreeStreetMap, googleMapLoaded) {
+        if (hasGoogleKey && !preferFreeStreetMap && !googleMapLoaded) {
+            googleSlowWarning = false
+            googleMapTimedOut = false
+            delay(5_000L)
+            if (!googleMapLoaded) {
+                googleSlowWarning = true
+            }
+            delay(6_000L)
+            if (!googleMapLoaded) {
+                googleMapTimedOut = true
+                preferFreeStreetMap = true
+            }
+        } else {
+            googleSlowWarning = false
+        }
+    }
+
+    val usingGoogleMaps = hasGoogleKey && !preferFreeStreetMap
+    val activeEngineName = if (usingGoogleMaps) "Google Maps SDK" else "Free ${activeTileProvider.label}"
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (usingGoogleMaps) {
             GoogleMapsSpatialEngine(
                 telemetry = telemetry,
                 mapState = mapState,
@@ -161,31 +225,108 @@ fun SpatialMapCanvas(
                 onSelectDevice = onSelectDevice,
                 onMapLongClickSetDestination = onMapLongClickSetDestination,
                 onSelectCoPilotPin = onSelectCoPilotPin,
-                onMapLoaded = { googleMapLoaded = true },
+                onMapLoaded = {
+                    googleMapLoaded = true
+                    googleMapTimedOut = false
+                    googleSlowWarning = false
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            TacticalPerspectiveMapEngine(
+                telemetry = telemetry,
+                mapState = mapState,
+                tileRepository = tileRepository,
+                friends = friends,
+                devices = devices,
+                selectedDeviceId = selectedDeviceId,
+                thisPhoneDeviceId = thisPhoneDeviceId,
+                meetupOrigins = meetupOrigins,
+                meetupResult = meetupResult,
+                bottomContentPadding = bottomContentPadding,
+                onSelectFriend = onSelectFriend,
+                onSelectDevice = onSelectDevice,
+                onMapLongClickSetDestination = onMapLongClickSetDestination,
+                onSelectCoPilotPin = onSelectCoPilotPin,
                 modifier = Modifier.fillMaxSize()
             )
         }
-    } else {
-        TacticalPerspectiveMapEngine(
-            telemetry = telemetry,
-            mapState = mapState,
-            friends = friends,
-            devices = devices,
-            selectedDeviceId = selectedDeviceId,
-            thisPhoneDeviceId = thisPhoneDeviceId,
-            meetupOrigins = meetupOrigins,
-            meetupResult = meetupResult,
-            bottomContentPadding = bottomContentPadding,
-            canRetryGoogleMaps = hasGoogleKey,
-            onRetryGoogleMaps = {
-                googleMapLoaded = false
-                useFreeTileFallback = false
+
+        // Compact top-left live status / diagnostics pill (never collides with bottom bar or sheet)
+        if (mapState.activeRoadRoute == null) {
+            val hasWarning = (usingGoogleMaps && (googleSlowWarning || googleMapTimedOut)) ||
+                (!usingGoogleMaps && loadedFreeTiles == 0 && lastFreeTileError != null)
+            val statusLabel = when {
+                usingGoogleMaps && googleSlowWarning -> "Map not loading? Tap to check"
+                usingGoogleMaps -> "Google Maps · Check"
+                loadedFreeTiles > 0 -> "${activeTileProvider.label} · Check"
+                lastFreeTileError != null -> "Map error · Tap for details"
+                else -> "Loading map… · Check"
+            }
+            Surface(
+                color = if (hasWarning) Color(0xFFFDECEC) else PureWhite.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(50),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 16.dp, top = 114.dp)
+                    .clickable { showDiagnosticsSheet = true }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    hasWarning -> Color(0xFFD92D20)
+                                    usingGoogleMaps && googleMapLoaded -> LiveGreenLight
+                                    !usingGoogleMaps && loadedFreeTiles > 0 -> LiveGreenLight
+                                    else -> OfflineAmber
+                                }
+                            )
+                    )
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (hasWarning) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (hasWarning) Color(0xFFB42318) else MainTextLight.copy(alpha = 0.78f),
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDiagnosticsSheet) {
+        MapDiagnosticsSheet(
+            preferFreeStreetMap = preferFreeStreetMap,
+            hasGoogleKey = hasGoogleKey,
+            activeEngineName = activeEngineName,
+            googleMapLoaded = googleMapLoaded,
+            googleMapTimedOut = googleMapTimedOut,
+            googleRendererStatus = googleRendererStatus,
+            freeTilesLoadedCount = loadedFreeTiles,
+            lastFreeTileError = lastFreeTileError,
+            onSelectFreeStreetMap = {
+                preferFreeStreetMap = true
+                mapPrefs.edit().putBoolean(KEY_PREFER_FREE_MAP, true).apply()
             },
-            onSelectFriend = onSelectFriend,
-            onSelectDevice = onSelectDevice,
-            onMapLongClickSetDestination = onMapLongClickSetDestination,
-            onSelectCoPilotPin = onSelectCoPilotPin,
-            modifier = modifier
+            onSelectGoogleMaps = {
+                if (hasGoogleKey) {
+                    googleMapLoaded = false
+                    googleMapTimedOut = false
+                    googleSlowWarning = false
+                    preferFreeStreetMap = false
+                    mapPrefs.edit().putBoolean(KEY_PREFER_FREE_MAP, false).apply()
+                }
+            },
+            onCopiedNotice = onCopiedNotice,
+            onDismiss = { showDiagnosticsSheet = false }
         )
     }
 }
@@ -282,8 +423,9 @@ private fun GoogleMapsSpatialEngine(
         }
     ) {
         val myPos = LatLng(telemetry.latitude, telemetry.longitude)
+        val myMarkerState = rememberUpdatedMarkerState("me_marker", myPos)
         Marker(
-            state = MarkerState(position = myPos),
+            state = myMarkerState,
             title = "You (${if (telemetry.gpsActive && telemetry.internetActive) "Live" else "Offline"})",
             snippet = "${telemetry.fusedSpeedKmh.roundToInt()} km/h · ±${telemetry.accuracyMeters.roundToInt()} m",
             icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
@@ -291,6 +433,7 @@ private fun GoogleMapsSpatialEngine(
 
         friends.forEach { friend ->
             val fPos = LatLng(friend.latitude, friend.longitude)
+            val fMarkerState = rememberUpdatedMarkerState("friend_${friend.link.friendUid}", fPos)
             val dist = GeoMath.distanceKm(telemetry.latitude, telemetry.longitude, friend.latitude, friend.longitude)
             val statusStr = if (friend.isLiveGreen) {
                 "Live · ${GeoMath.formatDistance(dist)} · ${friend.speedKmh.roundToInt()} km/h"
@@ -298,7 +441,7 @@ private fun GoogleMapsSpatialEngine(
                 "Last known · ${GeoMath.formatDistance(dist)} · ${GeoMath.formatRelativeTime(friend.lastUpdatedMs)}"
             }
             Marker(
-                state = MarkerState(position = fPos),
+                state = fMarkerState,
                 title = friend.displayName,
                 snippet = statusStr,
                 icon = BitmapDescriptorFactory.defaultMarker(
@@ -321,7 +464,9 @@ private fun GoogleMapsSpatialEngine(
         }
 
         mapState.activeRoadRoute?.let { route ->
-            val routeLatLngs = route.waypoints.map { LatLng(it.latitude, it.longitude) }
+            val routeLatLngs = remember(route.waypoints) {
+                route.waypoints.map { LatLng(it.latitude, it.longitude) }
+            }
             if (routeLatLngs.size >= 2) {
                 Polyline(
                     points = routeLatLngs,
@@ -335,17 +480,19 @@ private fun GoogleMapsSpatialEngine(
                 )
             }
             val destPos = LatLng(route.destinationLat, route.destinationLng)
+            val routeDestState = rememberUpdatedMarkerState("route_dest", destPos)
             Marker(
-                state = MarkerState(position = destPos),
+                state = routeDestState,
                 title = route.destinationLabel,
                 snippet = "${route.transportMode} · ${route.durationLabel} · ${GeoMath.formatDistance(route.distanceKm)}",
                 icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_BLUE)
             )
         } ?: mapState.customDestination?.let { dest ->
             val dPos = LatLng(dest.latitude, dest.longitude)
+            val destMarkerState = rememberUpdatedMarkerState("custom_dest", dPos)
             val dist = GeoMath.distanceKm(telemetry.latitude, telemetry.longitude, dest.latitude, dest.longitude)
             Marker(
-                state = MarkerState(position = dPos),
+                state = destMarkerState,
                 title = dest.label,
                 snippet = GeoMath.formatDistance(dist),
                 icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_BLUE)
@@ -359,8 +506,9 @@ private fun GoogleMapsSpatialEngine(
 
         // AI Co-pilot recommended hotels, stays & places pinned directly onto map
         mapState.coPilotPins.forEach { pin ->
+            val pinState = rememberUpdatedMarkerState("copilot_${pin.id}", LatLng(pin.latitude, pin.longitude))
             Marker(
-                state = MarkerState(position = LatLng(pin.latitude, pin.longitude)),
+                state = pinState,
                 title = if (pin.badge.isNotBlank()) "${pin.title} · ${pin.badge}" else pin.title,
                 snippet = pin.subtitle,
                 icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_VIOLET),
@@ -373,6 +521,7 @@ private fun GoogleMapsSpatialEngine(
 
         // Tracked Devices (other signed-in phones, BLE tags, Last-Disconnected earbuds/watches)
         devices.filter { it.deviceId != thisPhoneDeviceId }.forEach { dev ->
+            val devState = rememberUpdatedMarkerState("device_${dev.deviceId}", LatLng(dev.latitude, dev.longitude))
             val hue = when {
                 dev.lostModeEnabled -> BitmapDescriptorFactory.HUE_ORANGE
                 dev.deviceId == selectedDeviceId -> BitmapDescriptorFactory.HUE_CYAN
@@ -380,7 +529,7 @@ private fun GoogleMapsSpatialEngine(
             }
             val batt = if (dev.batteryPercent in 0..100) " · ${dev.batteryPercent}%" else ""
             Marker(
-                state = MarkerState(position = LatLng(dev.latitude, dev.longitude)),
+                state = devState,
                 title = dev.name,
                 snippet = "${dev.resolvedSource().label}$batt",
                 icon = BitmapDescriptorFactory.defaultMarker(hue),
@@ -395,8 +544,9 @@ private fun GoogleMapsSpatialEngine(
             val hubPos = LatLng(calc.latitude, calc.longitude)
             meetupOrigins.forEach { origin ->
                 val oPos = LatLng(origin.latitude, origin.longitude)
+                val originState = rememberUpdatedMarkerState("meetup_${origin.id}", oPos)
                 Marker(
-                    state = MarkerState(position = oPos),
+                    state = originState,
                     title = origin.label,
                     snippet = "${GeoMath.formatDistance(GeoMath.distanceKm(origin.latitude, origin.longitude, calc.latitude, calc.longitude))} to ${calc.placeName}",
                     icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_VIOLET)
@@ -422,6 +572,7 @@ private fun GoogleMapsSpatialEngine(
 private fun TacticalPerspectiveMapEngine(
     telemetry: MotionTelemetry,
     mapState: MapControlState,
+    tileRepository: SlippyTileRepository,
     friends: List<ConnectedFriend>,
     devices: List<TrackedDevice>,
     selectedDeviceId: String?,
@@ -429,18 +580,13 @@ private fun TacticalPerspectiveMapEngine(
     meetupOrigins: List<MeetupOriginPoint>,
     meetupResult: MeetupCalculationResult?,
     bottomContentPadding: Dp,
-    canRetryGoogleMaps: Boolean = false,
-    onRetryGoogleMaps: () -> Unit = {},
     onSelectFriend: (ConnectedFriend) -> Unit,
     onSelectDevice: (TrackedDevice) -> Unit,
     onMapLongClickSetDestination: (Double, Double) -> Unit,
     onSelectCoPilotPin: (CoPilotMapPin) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val tileRepository = remember(context) { SlippyTileRepository(context) }
     val tileRevision by tileRepository.tileRevision.collectAsState()
-    val activeTileProvider by tileRepository.activeProvider.collectAsState()
     var centerLat by remember { mutableDoubleStateOf(telemetry.latitude) }
     var centerLng by remember { mutableDoubleStateOf(telemetry.longitude) }
     var zoomLevel by remember { mutableFloatStateOf(14.2f) }
@@ -477,17 +623,6 @@ private fun TacticalPerspectiveMapEngine(
         targetValue = if (mapState.dimensionMode == MapDimensionMode.MODE_2D) 0f else mapState.tiltDegrees,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "tilt_anim"
-    )
-
-    val pulseTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseRadius by pulseTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulse_radius"
     )
 
     // Crisp Apple Maps / Uber cartographic light palette
@@ -1183,7 +1318,7 @@ private fun TacticalPerspectiveMapEngine(
                     style = Stroke(
                         width = 2.4f,
                         cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 16f), phase = -pulseRadius * 26f)
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 16f))
                     )
                 )
                 // Intermediate transfer/corridor stop nodes
@@ -1219,14 +1354,10 @@ private fun TacticalPerspectiveMapEngine(
                     )
                 }
             }
-
-            // 9. User live radar pulse halo
-            drawCircle(
-                color = ActionBlueLight.copy(alpha = (1f - pulseRadius) * 0.30f),
-                radius = 22f + pulseRadius * 52f,
-                center = myOffset
-            )
         }
+
+        // Isolated pulsing user halo so the pulse never recomposes the main map canvas or tiles
+        IsolatedUserRadarHalo(center = myOffset)
 
         // User Live Beacon Marker
         Box(
@@ -1442,52 +1573,28 @@ private fun TacticalPerspectiveMapEngine(
             }
         }
 
-        // Subtle map attribution & 1-tap switcher tucked cleanly at top-left below the floating pill (zero bottom overlap)
-        if (mapState.activeRoadRoute == null) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 16.dp, top = 112.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = PureWhite.copy(alpha = 0.88f),
-                    shape = RoundedCornerShape(50),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.clickable { tileRepository.cycleProvider() }
-                ) {
-                    Text(
-                        text = if (hasLiveStreetTiles) {
-                            "${activeTileProvider.label} · ${activeTileProvider.attribution}"
-                        } else {
-                            "Offline Grid · Retry"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MainTextLight.copy(alpha = 0.72f),
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-                if (canRetryGoogleMaps) {
-                    Surface(
-                        color = PureWhite.copy(alpha = 0.88f),
-                        shape = RoundedCornerShape(50),
-                        shadowElevation = 1.dp,
-                        modifier = Modifier.clickable(onClick = onRetryGoogleMaps)
-                    ) {
-                        Text(
-                            text = "Google",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionBlueLight,
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
+    }
+}
+
+@Composable
+private fun IsolatedUserRadarHalo(center: Offset) {
+    val pulseTransition = rememberInfiniteTransition(label = "user_radar_pulse")
+    val pulseState = pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulse_radius"
+    )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val p = pulseState.value
+        drawCircle(
+            color = ActionBlueLight.copy(alpha = (1f - p) * 0.28f),
+            radius = 20f + p * 46f,
+            center = center
+        )
     }
 }
 

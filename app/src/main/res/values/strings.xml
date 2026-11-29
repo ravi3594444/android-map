@@ -40,4 +40,9 @@
     <string name="offline_banner_message">Offline · Showing saved map, pins &amp; BLE relay</string>
     <string name="splash_brand_badge">LIVE SPATIAL RADAR</string>
     <string name="splash_logo_content_description">Quick Map radar logo reveal animation</string>
+    <string name="widget_copilot_label">Quick Map Co-pilot</string>
+    <string name="widget_copilot_title">Ask Co-pilot</string>
+    <string name="widget_copilot_subtitle">Routes, stays &amp; live timings</string>
+    <string name="widget_copilot_action">Ask</string>
+    <string name="widget_copilot_description">Launch Quick Map AI Co-pilot straight from your home screen</string>
 </resources>
