@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.agent.AgentMemoryStore
 import com.example.data.firebase.configureAppCheck
+import com.example.data.firebase.resolveOptionalStringResource
 import com.example.data.firebase.signOutUser
 import com.example.data.repository.DeviceTrackerStore
 import com.example.data.repository.WaylineRepository
@@ -117,7 +118,7 @@ private fun QuickMapAppRoot() {
                             val app = checkNotNull(this[APPLICATION_KEY]) {
                                 "APPLICATION_KEY missing from CreationExtras"
                             }
-                            val databaseId = app.getString(R.string.firestore_database_id)
+                            val databaseId = app.resolveOptionalStringResource("firestore_database_id") ?: "(default)"
                             val db = FirebaseFirestore.getInstance(databaseId)
                             WaylineViewModel(
                                 repository = WaylineRepository(db),

@@ -46,14 +46,24 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Accept Android SDK licenses & ensure SDK 36.1
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || true
+          fi
+
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      - name: Prepare .env from GitHub Secrets (Secrets Gradle Plugin)
+      - name: Prepare .env & Firebase config from GitHub Secrets
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -n "$MAPS_API_KEY" ]; then
             printf "MAPS_API_KEY=%s\n" "$MAPS_API_KEY" > .env
@@ -62,6 +72,13 @@ jobs:
             cp .env.example .env
           else
             printf "MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY\n" > .env
+          fi
+
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+            echo "created_google_services=true" >> "$GITHUB_ENV"
+          elif [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json is not present in the repository and GOOGLE_SERVICES_JSON_BASE64 secret is unset; continuing release build with googleServices passthrough."
           fi
 
       - name: Prepare release signing keystore
@@ -112,7 +129,8 @@ jobs:
             export STORE_PASSWORD="android"
             export KEY_PASSWORD="android"
           fi
-          gradle :app:assembleRelease --stacktrace --no-daemon
+          gradle :app:assembleRelease --no-daemon --no-configuration-cache --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
 
       - name: Prepare Release APK for distribution
         run: |
@@ -121,7 +139,11 @@ jobs:
 
       - name: Clean up temporary keystores and .env
         if: always()
-        run: rm -f debug.keystore my-upload-key.jks .env
+        run: |
+          rm -f debug.keystore my-upload-key.jks .env
+          if [ "${{ env.created_google_services }}" = "true" ]; then
+            rm -f app/google-services.json
+          fi
 
       - name: Upload Non-Debuggable Release APK artifact
         uses: actions/upload-artifact@v4

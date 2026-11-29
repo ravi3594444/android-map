@@ -1,9 +1,9 @@
 package com.example.data.repository
 
 import android.content.Context
-import com.example.R
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
+import com.example.data.firebase.resolveOptionalStringResource
 import com.example.data.model.ConnectedFriend
 import com.example.data.model.FriendLink
 import com.example.data.model.GroupInviteRecord
@@ -45,7 +45,7 @@ class WaylineRepository(
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
+            context.applicationContext.resolveOptionalStringResource("firestore_database_id") ?: "(default)"
         )
     )
 

@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
-import com.example.R
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
@@ -46,14 +45,14 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
-            val siteKey = context.getString(R.string.recaptcha_site_key)
-            if (siteKey.isNotBlank()) {
+            val siteKey = context.resolveOptionalStringResource("recaptcha_site_key")
+            if (!siteKey.isNullOrBlank()) {
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                 )
                 Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
             } else {
-                Log.e(TAG, "recaptcha_site_key resource string is blank.")
+                Log.e(TAG, "recaptcha_site_key resource string is blank or missing.")
             }
         }
     } catch (e: Exception) {
