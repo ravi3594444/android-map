@@ -124,6 +124,7 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
   implementation(libs.play.services.maps)
+  implementation(libs.play.services.maps3d)
   implementation(libs.maps.compose)
   implementation(libs.lottie.compose)
   // implementation(libs.retrofit)

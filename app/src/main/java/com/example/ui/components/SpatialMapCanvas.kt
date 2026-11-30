@@ -92,6 +92,8 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.android.gms.maps.model.Tile
+import com.google.android.gms.maps.model.TileProvider
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapType
@@ -99,6 +101,7 @@ import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.TileOverlay
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlin.math.abs
 import kotlin.math.cos
@@ -164,9 +167,41 @@ fun SpatialMapCanvas(
     var googleMapLoaded by remember(hasGoogleKey) { mutableStateOf(false) }
     var googleMapTimedOut by remember(hasGoogleKey) { mutableStateOf(false) }
     var googleRendererStatus by remember { mutableStateOf("LATEST") }
+    var photorealistic3DFailed by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
 
-    // Only keep fallback tile stats when fallback engine is active (avoid main-thread OkHttp/disk I/O on Google Maps)
+    // Persistent local disk tile cache shared by Google Maps offline fallback & free street map
+    val tileRepository = remember(context) { SlippyTileRepository(context) }
+    val mappedFreeProvider = remember(mapState.surfaceType) {
+        when (mapState.surfaceType) {
+            MapSurfaceType.SATELLITE -> FreeTileProvider.ESRI_SATELLITE
+            MapSurfaceType.TERRAIN -> FreeTileProvider.ESRI_TERRAIN
+            MapSurfaceType.CLEAN -> FreeTileProvider.ESRI_LIGHT
+            MapSurfaceType.DEFAULT -> FreeTileProvider.ESRI_STREET
+        }
+    }
+
+    LaunchedEffect(mappedFreeProvider) {
+        tileRepository.setPreferredProvider(mappedFreeProvider)
+    }
+
+    // Silently cache surrounding neighborhood tiles to disk while online so weak LTE / offline never goes blank
+    val prefetchLatBucket = (telemetry.latitude * 200).toInt()
+    val prefetchLngBucket = (telemetry.longitude * 200).toInt()
+    LaunchedEffect(prefetchLatBucket, prefetchLngBucket, mappedFreeProvider, telemetry.internetActive) {
+        if (telemetry.internetActive && (telemetry.latitude != 0.0 || telemetry.longitude != 0.0)) {
+            tileRepository.prefetchNeighborhood(telemetry.latitude, telemetry.longitude, mappedFreeProvider)
+        }
+    }
+
+    // Allow retrying Photorealistic 3D whenever user taps Full Detailed again
+    LaunchedEffect(mapState.modeTriggerId, mapState.detailMode) {
+        if (mapState.detailMode == MapDetailMode.FULL_DETAILED) {
+            photorealistic3DFailed = false
+        }
+    }
+
+    // Only keep fallback tile stats when fallback engine is active
     var fallbackLoadedTiles by remember { mutableStateOf(0) }
     var fallbackLastError by remember { mutableStateOf<String?>(null) }
     var fallbackProviderLabel by remember { mutableStateOf("Street Map") }
@@ -187,9 +222,9 @@ fun SpatialMapCanvas(
         }
     }
 
-    // Watchdog: only fail over if Google Maps completely fails to load within 14s
-    LaunchedEffect(hasGoogleKey, preferFreeStreetMap, googleMapLoaded) {
-        if (hasGoogleKey && !preferFreeStreetMap && !googleMapLoaded) {
+    // Watchdog: only fail over if Google Maps completely fails to load within 14s while online
+    LaunchedEffect(hasGoogleKey, preferFreeStreetMap, googleMapLoaded, telemetry.internetActive) {
+        if (hasGoogleKey && !preferFreeStreetMap && !googleMapLoaded && telemetry.internetActive) {
             googleMapTimedOut = false
             delay(14_000L)
             if (!googleMapLoaded) {
@@ -200,13 +235,48 @@ fun SpatialMapCanvas(
     }
 
     val usingGoogleMaps = hasGoogleKey && !preferFreeStreetMap
-    val activeEngineName = if (usingGoogleMaps) "Google Maps SDK" else "Free $fallbackProviderLabel"
+    val usingPhotorealistic3D = usingGoogleMaps &&
+        telemetry.internetActive &&
+        mapState.detailMode == MapDetailMode.FULL_DETAILED &&
+        mapState.dimensionMode == MapDimensionMode.MODE_3D &&
+        !photorealistic3DFailed
+
+    val activeEngineName = when {
+        usingPhotorealistic3D -> "Google Maps 3D (Photorealistic)"
+        usingGoogleMaps -> "Google Maps SDK"
+        else -> "Free $fallbackProviderLabel"
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (usingGoogleMaps) {
+        if (usingPhotorealistic3D) {
+            Photorealistic3DMapsEngine(
+                telemetry = telemetry,
+                mapState = mapState,
+                friends = friends,
+                devices = devices,
+                selectedDeviceId = selectedDeviceId,
+                thisPhoneDeviceId = thisPhoneDeviceId,
+                meetupOrigins = meetupOrigins,
+                meetupResult = meetupResult,
+                onSelectFriend = onSelectFriend,
+                onSelectDevice = onSelectDevice,
+                onSelectCoPilotPin = onSelectCoPilotPin,
+                onReady = {
+                    googleMapLoaded = true
+                    googleMapTimedOut = false
+                },
+                onErrorFallback = { err ->
+                    photorealistic3DFailed = true
+                    onCopiedNotice("Photorealistic 3D unavailable ($err) — switched to Standard 3D")
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (usingGoogleMaps) {
             GoogleMapsSpatialEngine(
                 telemetry = telemetry,
                 mapState = mapState,
+                tileRepository = tileRepository,
+                cachedTileProviderMode = mappedFreeProvider,
                 friends = friends,
                 devices = devices,
                 selectedDeviceId = selectedDeviceId,
@@ -225,16 +295,6 @@ fun SpatialMapCanvas(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            val tileRepository = remember(context) { SlippyTileRepository(context) }
-            LaunchedEffect(mapState.surfaceType) {
-                val targetProvider = when (mapState.surfaceType) {
-                    MapSurfaceType.SATELLITE -> FreeTileProvider.ESRI_SATELLITE
-                    MapSurfaceType.TERRAIN -> FreeTileProvider.ESRI_TERRAIN
-                    MapSurfaceType.CLEAN -> FreeTileProvider.ESRI_LIGHT
-                    MapSurfaceType.DEFAULT -> FreeTileProvider.ESRI_STREET
-                }
-                tileRepository.setPreferredProvider(targetProvider)
-            }
             val loadedTiles by tileRepository.loadedTileCount.collectAsState()
             val lastErr by tileRepository.lastTileError.collectAsState()
             val provider by tileRepository.activeProvider.collectAsState()
@@ -295,6 +355,8 @@ fun SpatialMapCanvas(
 private fun GoogleMapsSpatialEngine(
     telemetry: MotionTelemetry,
     mapState: MapControlState,
+    tileRepository: SlippyTileRepository,
+    cachedTileProviderMode: FreeTileProvider,
     friends: List<ConnectedFriend>,
     devices: List<TrackedDevice>,
     selectedDeviceId: String?,
@@ -439,6 +501,20 @@ private fun GoogleMapsSpatialEngine(
         )
     }
 
+    // Persistent disk-cached tile overlay shown automatically when offline or while slow LTE streams Google tiles
+    val offlineCachedTileProvider = remember(tileRepository, cachedTileProviderMode) {
+        TileProvider { x, y, zoom ->
+            val bytes = tileRepository.getCachedOrFetchTileBytes(
+                z = zoom,
+                x = x,
+                y = y,
+                preferred = cachedTileProviderMode,
+                allowNetwork = false
+            )
+            if (bytes != null) Tile(256, 256, bytes) else TileProvider.NO_TILE
+        }
+    }
+
     GoogleMap(
         modifier = modifier.fillMaxSize(),
         cameraPositionState = cameraPositionState,
@@ -453,6 +529,14 @@ private fun GoogleMapsSpatialEngine(
             onMapLongClickSetDestination(latLng.latitude, latLng.longitude)
         }
     ) {
+        if (!telemetry.internetActive || !isMapReady) {
+            TileOverlay(
+                tileProvider = offlineCachedTileProvider,
+                fadeIn = false,
+                zIndex = -1f
+            )
+        }
+
         val myPos = LatLng(telemetry.latitude, telemetry.longitude)
         val myMarkerState = rememberUpdatedMarkerState("me_marker", myPos)
         Marker(

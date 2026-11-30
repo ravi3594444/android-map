@@ -145,7 +145,7 @@ object SlippyTileMath {
 class SlippyTileRepository(context: Context) {
 
     private val appContext = context.applicationContext
-    private val diskCacheDir = File(appContext.cacheDir, "quickmap_map_tiles_v2").apply {
+    private val diskCacheDir = File(appContext.filesDir, "quickmap_offline_tiles_v2").apply {
         mkdirs()
         // Clear legacy v1 tile cache so any previously cached CARTO watermark tiles are removed
         runCatching {
@@ -153,6 +153,7 @@ class SlippyTileRepository(context: Context) {
             if (legacyDir.exists()) legacyDir.deleteRecursively()
         }
     }
+    @Volatile private var lastPrefetchKey: String? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val httpClient = OkHttpClient.Builder()
@@ -190,6 +191,90 @@ class SlippyTileRepository(context: Context) {
         _activeProvider.value = provider
         cooldownUntilMs.remove(provider)
         _tileRevision.value += 1
+    }
+
+    /**
+     * Silently pre-caches the surrounding neighborhood tiles at zooms 14, 15, and 16 onto disk
+     * so weak LTE or offline transitions show the cached map instantly instead of a blank screen.
+     */
+    fun prefetchNeighborhood(lat: Double, lng: Double, provider: FreeTileProvider = _preferredProvider.value) {
+        if (lat == 0.0 && lng == 0.0) return
+        val bucketKey = "${provider.id}_${(lat * 200).toInt()}_${(lng * 200).toInt()}"
+        if (lastPrefetchKey == bucketKey) return
+        lastPrefetchKey = bucketKey
+
+        scope.launch {
+            val zooms = listOf(14 to 1, 15 to 1, 16 to 1)
+            for ((z, radius) in zooms) {
+                val coords = SlippyTileMath.visibleTiles(
+                    centerLat = lat,
+                    centerLng = lng,
+                    zoom = z,
+                    radiusX = radius,
+                    radiusY = radius
+                )
+                for (coord in coords) {
+                    val key = cacheKey(provider, coord)
+                    val diskFile = File(diskCacheDir, "$key.png")
+                    if (diskFile.exists() && diskFile.length() > 128L) continue
+                    val reqKey = "prefetch_$key"
+                    if (inFlight.putIfAbsent(reqKey, true) != null) continue
+                    try {
+                        fetchTileBytesFromNetwork(provider, coord.z, coord.x, coord.y)?.let { bytes ->
+                            runCatching {
+                                diskFile.writeBytes(bytes)
+                                trimDiskCacheIfNeeded()
+                            }
+                        }
+                    } finally {
+                        inFlight.remove(reqKey)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Synchronous tile lookup for Google Maps TileOverlay offline/weak-network caching.
+     * Checks persistent disk cache first; optionally fetches and caches if [allowNetwork] is true.
+     */
+    fun getCachedOrFetchTileBytes(
+        z: Int,
+        x: Int,
+        y: Int,
+        preferred: FreeTileProvider = _preferredProvider.value,
+        allowNetwork: Boolean = false
+    ): ByteArray? {
+        val candidates = listOf(preferred, FreeTileProvider.ESRI_STREET, FreeTileProvider.OPEN_STREET_MAP).distinct()
+        for (provider in candidates) {
+            val diskFile = File(diskCacheDir, "${provider.id}_${z}_${x}_${y}.png")
+            if (diskFile.exists() && diskFile.length() > 128L) {
+                val bytes = runCatching { diskFile.readBytes() }.getOrNull()
+                if (bytes != null && bytes.size > 128) return bytes
+            }
+        }
+        if (!allowNetwork) return null
+        val bytes = fetchTileBytesFromNetwork(preferred, z, x, y) ?: return null
+        runCatching {
+            File(diskCacheDir, "${preferred.id}_${z}_${x}_${y}.png").writeBytes(bytes)
+            trimDiskCacheIfNeeded()
+        }
+        return bytes
+    }
+
+    private fun fetchTileBytesFromNetwork(provider: FreeTileProvider, z: Int, x: Int, y: Int): ByteArray? {
+        val request = Request.Builder()
+            .url(provider.tileUrl(z, x, y))
+            .header("User-Agent", "QuickMapAndroid/1.0 (com.aistudio.wayline.mrvkxq)")
+            .header("Accept", "image/png,image/*;q=0.9")
+            .build()
+        return runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val bytes = response.body?.bytes() ?: return@use null
+                if (bytes.size < 128) null else bytes
+            }
+        }.getOrNull()
     }
 
     /**
@@ -311,6 +396,6 @@ class SlippyTileRepository(context: Context) {
     companion object {
         private const val RATE_LIMIT_COOLDOWN_MS = 60_000L
         private const val NETWORK_ERROR_COOLDOWN_MS = 15_000L
-        private const val MAX_DISK_CACHE_TILES = 180
+        private const val MAX_DISK_CACHE_TILES = 600
     }
 }

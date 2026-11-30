@@ -710,8 +710,8 @@ fun WaylineHomeScreen(
                                     val active = mapState.detailMode == mode
                                     val subtitle = when (mode) {
                                         MapDetailMode.OPTIMIZED -> "Flat 2D · Fastest"
-                                        MapDetailMode.MEDIUM -> "3D buildings · Clean"
-                                        MapDetailMode.FULL_DETAILED -> "Full 3D buildings, indoor & traffic"
+                                        MapDetailMode.MEDIUM -> "3D vector buildings · Clean"
+                                        MapDetailMode.FULL_DETAILED -> "Photorealistic 3D buildings & terrain"
                                     }
                                     Row(
                                         modifier = Modifier
