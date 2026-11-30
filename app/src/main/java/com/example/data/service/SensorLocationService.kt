@@ -161,9 +161,10 @@ class SensorLocationService(context: Context) {
             val fusedKmh = (fusedMs * 3.6).coerceIn(0.0, 350.0)
             val prevSnapshot = _telemetry.value
             val speedDelta = kotlin.math.abs(fusedKmh - prevSnapshot.fusedSpeedKmh)
+            val minEmitIntervalMs = if (nowStationary) 4_000L else 1_200L
             val shouldEmit = (nowStationary != wasStationary) ||
                 speedDelta >= 0.8 ||
-                (nowMs - lastTelemetryEmitMs) >= 950L
+                (!nowStationary && (nowMs - lastTelemetryEmitMs) >= minEmitIntervalMs)
 
             if (shouldEmit) {
                 lastTelemetryEmitMs = nowMs

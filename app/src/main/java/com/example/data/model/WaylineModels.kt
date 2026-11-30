@@ -221,9 +221,16 @@ enum class MapDimensionMode {
 }
 
 enum class MapDetailMode(val label: String, val defaultTilt: Float, val buildingsEnabled: Boolean) {
-    OPTIMIZED("Optimized", 25f, false),
+    OPTIMIZED("Optimized", 0f, false),
     MEDIUM("Medium", 48f, true),
     FULL_DETAILED("Full Detailed", 66f, true)
+}
+
+enum class MapSurfaceType(val label: String) {
+    DEFAULT("Default"),
+    SATELLITE("Satellite"),
+    TERRAIN("Terrain"),
+    CLEAN("Clean")
 }
 
 enum class WebSocketStatus(val label: String) {

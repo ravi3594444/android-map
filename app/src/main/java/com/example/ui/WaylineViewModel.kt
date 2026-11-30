@@ -19,6 +19,7 @@ import com.example.data.model.LiveBeacon
 import com.example.data.model.LocationSourceMode
 import com.example.data.model.MapDetailMode
 import com.example.data.model.MapDimensionMode
+import com.example.data.model.MapSurfaceType
 import com.example.data.model.MeetupCalculationResult
 import com.example.data.model.MeetupOriginPoint
 import com.example.data.model.MotionTelemetry
@@ -114,7 +115,12 @@ data class TripLogEntry(
 data class MapControlState(
     val dimensionMode: MapDimensionMode = MapDimensionMode.MODE_3D,
     val detailMode: MapDetailMode = MapDetailMode.MEDIUM,
+    val surfaceType: MapSurfaceType = MapSurfaceType.DEFAULT,
+    val trafficEnabled: Boolean = false,
+    val buildingsEnabled: Boolean = true,
     val tiltDegrees: Float = 48f,
+    val satelliteMode: Boolean = false,
+    val modeTriggerId: Int = 0,
     val darkMapStyle: Boolean = false,
     val focusLat: Double? = null,
     val focusLng: Double? = null,
@@ -437,7 +443,7 @@ class WaylineViewModel(
     }
 
     private fun buildThisPhoneDevice(existing: TrackedDevice?, t: MotionTelemetry): TrackedDevice {
-        val now = System.currentTimeMillis()
+        val quantizedSeenAt = (t.sampleTimestampMs / 30_000L) * 30_000L
         return TrackedDevice(
             id = thisPhoneDeviceId,
             ownerUid = activeSessionId,
@@ -455,7 +461,7 @@ class WaylineViewModel(
             lostModeMessage = existing?.lostModeMessage,
             ringRequestedAt = existing?.ringRequestedAt ?: 0L,
             lastDisconnectedAt = existing?.lastDisconnectedAt ?: 0L,
-            lastSeenAt = now,
+            lastSeenAt = quantizedSeenAt.takeIf { it > 0L } ?: (existing?.lastSeenAt ?: System.currentTimeMillis()),
             isOfflineRelayed = false
         )
     }
@@ -995,8 +1001,12 @@ class WaylineViewModel(
             } else {
                 MapDimensionMode.MODE_3D
             }
-            val nextTilt = if (next == MapDimensionMode.MODE_2D) 0f else state.detailMode.defaultTilt
-            state.copy(dimensionMode = next, tiltDegrees = nextTilt)
+            val nextTilt = if (next == MapDimensionMode.MODE_2D) 0f else state.detailMode.defaultTilt.coerceAtLeast(48f)
+            state.copy(
+                dimensionMode = next,
+                tiltDegrees = nextTilt,
+                modeTriggerId = state.modeTriggerId + 1
+            )
         }
     }
 
@@ -1004,8 +1014,52 @@ class WaylineViewModel(
         _mapState.update { state ->
             state.copy(
                 detailMode = mode,
-                dimensionMode = MapDimensionMode.MODE_3D,
-                tiltDegrees = mode.defaultTilt
+                dimensionMode = if (mode == MapDetailMode.OPTIMIZED) MapDimensionMode.MODE_2D else MapDimensionMode.MODE_3D,
+                buildingsEnabled = mode != MapDetailMode.OPTIMIZED,
+                trafficEnabled = mode == MapDetailMode.FULL_DETAILED,
+                surfaceType = if (mode == MapDetailMode.OPTIMIZED && state.surfaceType == MapSurfaceType.DEFAULT) {
+                    MapSurfaceType.CLEAN
+                } else if (mode != MapDetailMode.OPTIMIZED && state.surfaceType == MapSurfaceType.CLEAN) {
+                    MapSurfaceType.DEFAULT
+                } else {
+                    state.surfaceType
+                },
+                tiltDegrees = if (mode == MapDetailMode.OPTIMIZED) 0f else mode.defaultTilt,
+                modeTriggerId = state.modeTriggerId + 1
+            )
+        }
+    }
+
+    fun setSurfaceType(type: MapSurfaceType) {
+        _mapState.update { state ->
+            state.copy(
+                surfaceType = type,
+                satelliteMode = type == MapSurfaceType.SATELLITE,
+                detailMode = if (type != MapSurfaceType.CLEAN && state.detailMode == MapDetailMode.OPTIMIZED) {
+                    MapDetailMode.MEDIUM
+                } else {
+                    state.detailMode
+                }
+            )
+        }
+    }
+
+    fun setSatelliteMode(enabled: Boolean) {
+        setSurfaceType(if (enabled) MapSurfaceType.SATELLITE else MapSurfaceType.DEFAULT)
+    }
+
+    fun toggleTraffic() {
+        _mapState.update { it.copy(trafficEnabled = !it.trafficEnabled) }
+    }
+
+    fun toggleBuildings() {
+        _mapState.update { state ->
+            val nextBuildings = !state.buildingsEnabled
+            state.copy(
+                buildingsEnabled = nextBuildings,
+                dimensionMode = if (nextBuildings) MapDimensionMode.MODE_3D else state.dimensionMode,
+                tiltDegrees = if (nextBuildings && state.tiltDegrees < 35f) 52f else state.tiltDegrees,
+                modeTriggerId = if (nextBuildings) state.modeTriggerId + 1 else state.modeTriggerId
             )
         }
     }

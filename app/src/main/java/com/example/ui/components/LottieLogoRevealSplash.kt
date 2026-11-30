@@ -83,20 +83,20 @@ fun WaylineLogoRevealSplash(
         composition = composition,
         iterations = 1,
         isPlaying = composition != null && !isHandingOff,
-        speed = 1.0f,
+        speed = 1.45f,
         restartOnPlay = false
     )
 
     // Trigger seamless handoff as the Lottie radar lock-on ping completes
     LaunchedEffect(lottieProgress, compositionResult.isFailure) {
-        if (!isHandingOff && (lottieProgress >= 0.90f || compositionResult.isFailure)) {
+        if (!isHandingOff && (lottieProgress >= 0.88f || compositionResult.isFailure)) {
             isHandingOff = true
         }
     }
 
     // Safety fallback so startup can never stall if rendering is interrupted
     LaunchedEffect(Unit) {
-        delay(2400L)
+        delay(1350L)
         if (!isHandingOff) {
             isHandingOff = true
         }
@@ -108,7 +108,7 @@ fun WaylineLogoRevealSplash(
             onBeginTransition()
             handoffProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
             )
             onRevealFinished()
         }

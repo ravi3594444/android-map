@@ -75,6 +75,7 @@ import com.example.data.model.CoPilotMapPin
 import com.example.data.model.ConnectedFriend
 import com.example.data.model.MapDetailMode
 import com.example.data.model.MapDimensionMode
+import com.example.data.model.MapSurfaceType
 import com.example.data.model.MeetupCalculationResult
 import com.example.data.model.MeetupOriginPoint
 import com.example.data.model.MotionTelemetry
@@ -162,14 +163,13 @@ fun SpatialMapCanvas(
     }
     var googleMapLoaded by remember(hasGoogleKey) { mutableStateOf(false) }
     var googleMapTimedOut by remember(hasGoogleKey) { mutableStateOf(false) }
-    var googleSlowWarning by remember(hasGoogleKey) { mutableStateOf(false) }
-    var googleRendererStatus by remember { mutableStateOf("Initializing…") }
+    var googleRendererStatus by remember { mutableStateOf("LATEST") }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
 
-    val tileRepository = remember(context) { SlippyTileRepository(context) }
-    val loadedFreeTiles by tileRepository.loadedTileCount.collectAsState()
-    val lastFreeTileError by tileRepository.lastTileError.collectAsState()
-    val activeTileProvider by tileRepository.activeProvider.collectAsState()
+    // Only keep fallback tile stats when fallback engine is active (avoid main-thread OkHttp/disk I/O on Google Maps)
+    var fallbackLoadedTiles by remember { mutableStateOf(0) }
+    var fallbackLastError by remember { mutableStateOf<String?>(null) }
+    var fallbackProviderLabel by remember { mutableStateOf("Street Map") }
 
     LaunchedEffect(openDiagnosticsRequestId) {
         if (openDiagnosticsRequestId > 0) {
@@ -187,27 +187,20 @@ fun SpatialMapCanvas(
         }
     }
 
-    // Watchdog: warn after 5s and fail over after 11s if Google Maps fails to initialize
+    // Watchdog: only fail over if Google Maps completely fails to load within 14s
     LaunchedEffect(hasGoogleKey, preferFreeStreetMap, googleMapLoaded) {
         if (hasGoogleKey && !preferFreeStreetMap && !googleMapLoaded) {
-            googleSlowWarning = false
             googleMapTimedOut = false
-            delay(5_000L)
-            if (!googleMapLoaded) {
-                googleSlowWarning = true
-            }
-            delay(6_000L)
+            delay(14_000L)
             if (!googleMapLoaded) {
                 googleMapTimedOut = true
                 preferFreeStreetMap = true
             }
-        } else {
-            googleSlowWarning = false
         }
     }
 
     val usingGoogleMaps = hasGoogleKey && !preferFreeStreetMap
-    val activeEngineName = if (usingGoogleMaps) "Google Maps SDK" else "Free ${activeTileProvider.label}"
+    val activeEngineName = if (usingGoogleMaps) "Google Maps SDK" else "Free $fallbackProviderLabel"
 
     Box(modifier = modifier.fillMaxSize()) {
         if (usingGoogleMaps) {
@@ -228,11 +221,28 @@ fun SpatialMapCanvas(
                 onMapLoaded = {
                     googleMapLoaded = true
                     googleMapTimedOut = false
-                    googleSlowWarning = false
                 },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
+            val tileRepository = remember(context) { SlippyTileRepository(context) }
+            LaunchedEffect(mapState.surfaceType) {
+                val targetProvider = when (mapState.surfaceType) {
+                    MapSurfaceType.SATELLITE -> FreeTileProvider.ESRI_SATELLITE
+                    MapSurfaceType.TERRAIN -> FreeTileProvider.ESRI_TERRAIN
+                    MapSurfaceType.CLEAN -> FreeTileProvider.ESRI_LIGHT
+                    MapSurfaceType.DEFAULT -> FreeTileProvider.ESRI_STREET
+                }
+                tileRepository.setPreferredProvider(targetProvider)
+            }
+            val loadedTiles by tileRepository.loadedTileCount.collectAsState()
+            val lastErr by tileRepository.lastTileError.collectAsState()
+            val provider by tileRepository.activeProvider.collectAsState()
+            LaunchedEffect(loadedTiles, lastErr, provider) {
+                fallbackLoadedTiles = loadedTiles
+                fallbackLastError = lastErr
+                fallbackProviderLabel = provider.label
+            }
             TacticalPerspectiveMapEngine(
                 telemetry = telemetry,
                 mapState = mapState,
@@ -251,55 +261,6 @@ fun SpatialMapCanvas(
                 modifier = Modifier.fillMaxSize()
             )
         }
-
-        // Compact top-left live status / diagnostics pill (never collides with bottom bar or sheet)
-        if (mapState.activeRoadRoute == null) {
-            val hasWarning = (usingGoogleMaps && (googleSlowWarning || googleMapTimedOut)) ||
-                (!usingGoogleMaps && loadedFreeTiles == 0 && lastFreeTileError != null)
-            val statusLabel = when {
-                usingGoogleMaps && googleSlowWarning -> "Map not loading? Tap to check"
-                usingGoogleMaps -> "Google Maps · Check"
-                loadedFreeTiles > 0 -> "${activeTileProvider.label} · Check"
-                lastFreeTileError != null -> "Map error · Tap for details"
-                else -> "Loading map… · Check"
-            }
-            Surface(
-                color = if (hasWarning) Color(0xFFFDECEC) else PureWhite.copy(alpha = 0.90f),
-                shape = RoundedCornerShape(50),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 16.dp, top = 114.dp)
-                    .clickable { showDiagnosticsSheet = true }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    hasWarning -> Color(0xFFD92D20)
-                                    usingGoogleMaps && googleMapLoaded -> LiveGreenLight
-                                    !usingGoogleMaps && loadedFreeTiles > 0 -> LiveGreenLight
-                                    else -> OfflineAmber
-                                }
-                            )
-                    )
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (hasWarning) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (hasWarning) Color(0xFFB42318) else MainTextLight.copy(alpha = 0.78f),
-                        fontSize = 11.sp
-                    )
-                }
-            }
-        }
     }
 
     if (showDiagnosticsSheet) {
@@ -310,8 +271,8 @@ fun SpatialMapCanvas(
             googleMapLoaded = googleMapLoaded,
             googleMapTimedOut = googleMapTimedOut,
             googleRendererStatus = googleRendererStatus,
-            freeTilesLoadedCount = loadedFreeTiles,
-            lastFreeTileError = lastFreeTileError,
+            freeTilesLoadedCount = fallbackLoadedTiles,
+            lastFreeTileError = fallbackLastError,
             onSelectFreeStreetMap = {
                 preferFreeStreetMap = true
                 mapPrefs.edit().putBoolean(KEY_PREFER_FREE_MAP, true).apply()
@@ -320,7 +281,6 @@ fun SpatialMapCanvas(
                 if (hasGoogleKey) {
                     googleMapLoaded = false
                     googleMapTimedOut = false
-                    googleSlowWarning = false
                     preferFreeStreetMap = false
                     mapPrefs.edit().putBoolean(KEY_PREFER_FREE_MAP, false).apply()
                 }
@@ -350,15 +310,32 @@ private fun GoogleMapsSpatialEngine(
     modifier: Modifier = Modifier
 ) {
     val initialLatLng = remember { LatLng(telemetry.latitude, telemetry.longitude) }
+    var isMapReady by remember { mutableStateOf(false) }
+    var hasSnappedToGps by remember { mutableStateOf(telemetry.hasLiveGpsFix) }
+
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.Builder()
             .target(initialLatLng)
-            .zoom(14.5f)
+            .zoom(if (mapState.dimensionMode == MapDimensionMode.MODE_3D) 16.6f else 15.0f)
             .tilt(if (mapState.dimensionMode == MapDimensionMode.MODE_3D) mapState.tiltDegrees else 0f)
             .build()
     }
 
-    LaunchedEffect(mapState.tiltDegrees, mapState.dimensionMode, mapState.focusTriggerId) {
+    // Snap once when real GPS fix arrives so the user lands immediately on their live neighborhood
+    LaunchedEffect(isMapReady, telemetry.hasLiveGpsFix) {
+        if (isMapReady && telemetry.hasLiveGpsFix && !hasSnappedToGps && mapState.focusTriggerId == 0) {
+            hasSnappedToGps = true
+            val gpsPos = CameraPosition.Builder(cameraPositionState.position)
+                .target(LatLng(telemetry.latitude, telemetry.longitude))
+                .zoom(cameraPositionState.position.zoom.coerceAtLeast(16.6f))
+                .build()
+            cameraPositionState.animate(CameraUpdateFactory.newCameraPosition(gpsPos), 360)
+        }
+    }
+
+    // Explicit focus triggers (Recenter, Friend tap, Route plotted, Meetup hub)
+    LaunchedEffect(isMapReady, mapState.focusTriggerId) {
+        if (!isMapReady || mapState.focusTriggerId == 0) return@LaunchedEffect
         val route = mapState.activeRoadRoute
         val target = if (mapState.focusLat != null && mapState.focusLng != null) {
             LatLng(mapState.focusLat, mapState.focusLng)
@@ -372,31 +349,81 @@ private fun GoogleMapsSpatialEngine(
                 route.distanceKm > 120 -> 7.6f
                 route.distanceKm > 30 -> 10.5f
                 route.distanceKm > 8 -> 12.2f
-                else -> 13.8f
+                else -> 14.2f
             }
             meetupResult != null && mapState.focusLat == meetupResult.latitude -> 5.5f
-            cameraPositionState.position.zoom < 10f && mapState.focusLat == telemetry.latitude -> 15f
-            else -> cameraPositionState.position.zoom.coerceIn(4f, 18.5f)
+            mapState.detailMode == MapDetailMode.FULL_DETAILED -> cameraPositionState.position.zoom.coerceAtLeast(17.6f)
+            mapState.dimensionMode == MapDimensionMode.MODE_3D -> cameraPositionState.position.zoom.coerceAtLeast(16.8f)
+            else -> cameraPositionState.position.zoom.coerceIn(13.5f, 18.5f)
         }
         val newPos = CameraPosition.Builder(cameraPositionState.position)
             .target(target)
             .zoom(targetZoom)
             .tilt(targetTilt)
             .build()
-        cameraPositionState.animate(CameraUpdateFactory.newCameraPosition(newPos), 450)
+        cameraPositionState.animate(CameraUpdateFactory.newCameraPosition(newPos), 360)
     }
 
-    val styleJson = remember(mapState.detailMode) {
-        buildLightMapStyleJson(detail = mapState.detailMode)
+    // Mode switches (2D/3D toggle, Optimized / Medium / Full Detailed) — auto-zooms so 3D buildings extrude immediately!
+    LaunchedEffect(isMapReady, mapState.modeTriggerId) {
+        if (!isMapReady || mapState.modeTriggerId == 0) return@LaunchedEffect
+        val current = cameraPositionState.position
+        val targetTilt = if (mapState.dimensionMode == MapDimensionMode.MODE_2D) 0f else mapState.tiltDegrees
+        val targetZoom = when {
+            mapState.dimensionMode == MapDimensionMode.MODE_2D -> current.zoom.coerceAtMost(16.0f)
+            mapState.detailMode == MapDetailMode.FULL_DETAILED -> current.zoom.coerceAtLeast(17.8f)
+            mapState.detailMode == MapDetailMode.MEDIUM -> current.zoom.coerceAtLeast(16.8f)
+            else -> current.zoom.coerceIn(14.0f, 18.5f)
+        }
+        val targetBearing = when {
+            mapState.dimensionMode == MapDimensionMode.MODE_2D -> 0f
+            mapState.detailMode == MapDetailMode.FULL_DETAILED && current.bearing == 0f -> 18f
+            else -> current.bearing
+        }
+        val newPos = CameraPosition.Builder(current)
+            .zoom(targetZoom)
+            .tilt(targetTilt)
+            .bearing(targetBearing)
+            .build()
+        cameraPositionState.animate(CameraUpdateFactory.newCameraPosition(newPos), 380)
     }
 
-    val mapProperties = remember(mapState.detailMode, telemetry.hasLocationPermission, styleJson) {
+    // Smooth non-blocking tilt updates from the angle slider
+    LaunchedEffect(isMapReady, mapState.tiltDegrees) {
+        if (!isMapReady) return@LaunchedEffect
+        val desiredTilt = if (mapState.dimensionMode == MapDimensionMode.MODE_2D) 0f else mapState.tiltDegrees
+        if (abs(cameraPositionState.position.tilt - desiredTilt) > 1.2f) {
+            val newPos = CameraPosition.Builder(cameraPositionState.position)
+                .tilt(desiredTilt)
+                .build()
+            cameraPositionState.move(CameraUpdateFactory.newCameraPosition(newPos))
+        }
+    }
+
+    val optimizedStyle = remember {
+        MapStyleOptions(buildLightMapStyleJson(detail = MapDetailMode.OPTIMIZED))
+    }
+
+    // Native Google Maps surface types: Default, Satellite (Hybrid with roads & labels), Terrain, and Clean light
+    val mapProperties = remember(
+        mapState.surfaceType,
+        mapState.buildingsEnabled,
+        mapState.trafficEnabled,
+        telemetry.hasLocationPermission
+    ) {
+        val resolvedMapType = when (mapState.surfaceType) {
+            MapSurfaceType.SATELLITE -> MapType.HYBRID
+            MapSurfaceType.TERRAIN -> MapType.TERRAIN
+            MapSurfaceType.DEFAULT, MapSurfaceType.CLEAN -> MapType.NORMAL
+        }
+        val useCleanStyle = mapState.surfaceType == MapSurfaceType.CLEAN
         MapProperties(
-            isBuildingEnabled = mapState.detailMode.buildingsEnabled,
-            isTrafficEnabled = mapState.detailMode == MapDetailMode.FULL_DETAILED,
+            isBuildingEnabled = mapState.buildingsEnabled,
+            isIndoorEnabled = mapState.buildingsEnabled,
+            isTrafficEnabled = mapState.trafficEnabled,
             isMyLocationEnabled = telemetry.hasLocationPermission,
-            mapType = MapType.NORMAL,
-            mapStyleOptions = MapStyleOptions(styleJson)
+            mapType = resolvedMapType,
+            mapStyleOptions = if (useCleanStyle) optimizedStyle else null
         )
     }
 
@@ -407,6 +434,7 @@ private fun GoogleMapsSpatialEngine(
             zoomControlsEnabled = false,
             tiltGesturesEnabled = true,
             rotationGesturesEnabled = true,
+            indoorLevelPickerEnabled = true,
             mapToolbarEnabled = false
         )
     }
@@ -417,7 +445,10 @@ private fun GoogleMapsSpatialEngine(
         properties = mapProperties,
         uiSettings = uiSettings,
         contentPadding = PaddingValues(top = 72.dp, bottom = bottomContentPadding),
-        onMapLoaded = onMapLoaded,
+        onMapLoaded = {
+            isMapReady = true
+            onMapLoaded()
+        },
         onMapLongClick = { latLng ->
             onMapLongClickSetDestination(latLng.latitude, latLng.longitude)
         }

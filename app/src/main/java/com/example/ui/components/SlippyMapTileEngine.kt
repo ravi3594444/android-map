@@ -45,6 +45,16 @@ enum class FreeTileProvider(
         label = "OpenStreetMap",
         attribution = "© OSM"
     ),
+    ESRI_SATELLITE(
+        id = "esri_sat",
+        label = "Satellite",
+        attribution = "© Esri"
+    ),
+    ESRI_TERRAIN(
+        id = "esri_topo",
+        label = "Terrain",
+        attribution = "© Esri"
+    ),
     ESRI_LIGHT(
         id = "esri_light",
         label = "Light Map",
@@ -55,6 +65,8 @@ enum class FreeTileProvider(
         return when (this) {
             ESRI_STREET -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$z/$y/$x"
             OPEN_STREET_MAP -> "https://tile.openstreetmap.org/$z/$x/$y.png"
+            ESRI_SATELLITE -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x"
+            ESRI_TERRAIN -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/$z/$y/$x"
             ESRI_LIGHT -> "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/$z/$y/$x"
         }
     }
@@ -169,9 +181,14 @@ class SlippyTileRepository(context: Context) {
     fun cycleProvider() {
         val values = FreeTileProvider.entries
         val next = values[(values.indexOf(_preferredProvider.value) + 1) % values.size]
-        _preferredProvider.value = next
-        _activeProvider.value = next
-        cooldownUntilMs.remove(next)
+        setPreferredProvider(next)
+    }
+
+    fun setPreferredProvider(provider: FreeTileProvider) {
+        if (_preferredProvider.value == provider && _activeProvider.value == provider) return
+        _preferredProvider.value = provider
+        _activeProvider.value = provider
+        cooldownUntilMs.remove(provider)
         _tileRevision.value += 1
     }
 

@@ -48,6 +48,7 @@ import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.WaylineHomeScreen
 import com.example.ui.theme.WaylineTheme
 import com.example.widget.CoPilotAppWidgetProvider
+import com.google.android.gms.maps.MapsInitializer
 import com.google.firebase.auth.FirebaseAuth
 
 class MainActivity : ComponentActivity() {
@@ -55,6 +56,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Pre-warm Google Maps renderer immediately in parallel with splash so map loads fast
+        runCatching {
+            MapsInitializer.initialize(applicationContext, MapsInitializer.Renderer.LATEST) { }
+        }
 
         // STEP 1: Mandatory App Check configuration with launch intent BEFORE Compose UI or Firebase calls
         configureAppCheck(this, intent)
