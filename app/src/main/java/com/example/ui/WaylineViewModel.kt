@@ -1118,8 +1118,11 @@ class WaylineViewModel(
     }
 
     fun setCustomDestination(label: String, lat: Double, lng: Double) {
+        val t = telemetry.value
+        val distKm = GeoMath.distanceKm(t.latitude, t.longitude, lat, lng)
         _mapState.update {
             it.copy(
+                activeRoadRoute = null,
                 customDestination = CustomDestinationPin(label, lat, lng),
                 selectedFriendUid = null,
                 focusLat = lat,
@@ -1128,6 +1131,27 @@ class WaylineViewModel(
             )
         }
         setStopwatchTarget(label, lat, lng)
+        pushToast("$label · ${GeoMath.formatDistance(distKm)} away")
+    }
+
+    fun clearCustomDestination() {
+        val prev = _mapState.value.customDestination
+        _mapState.update { it.copy(customDestination = null, activeRoadRoute = null) }
+        if (prev != null) {
+            pushToast(
+                message = "Removed pin (${prev.label})",
+                actionLabel = "Undo",
+                onAction = {
+                    _mapState.update { it.copy(customDestination = prev) }
+                }
+            )
+        }
+    }
+
+    fun routeToCustomDestination() {
+        val pin = _mapState.value.customDestination ?: return
+        selectQuickTripDestination(pin.label, pin.latitude, pin.longitude)
+        _mapState.value.activeRoadRoute?.let { showRouteOnMap(it) }
     }
 
     // --- FRIEND REFERRAL CODE CONNECTION ---
@@ -1746,13 +1770,14 @@ class WaylineViewModel(
 
     fun clearActiveRoadRoute() {
         val prev = _mapState.value.activeRoadRoute
-        _mapState.update { it.copy(activeRoadRoute = null) }
+        val prevPin = _mapState.value.customDestination
+        _mapState.update { it.copy(activeRoadRoute = null, customDestination = null) }
         if (prev != null) {
             pushToast(
                 message = "Cleared route to ${prev.destinationLabel}",
                 actionLabel = "Undo",
                 onAction = {
-                    _mapState.update { it.copy(activeRoadRoute = prev) }
+                    _mapState.update { it.copy(activeRoadRoute = prev, customDestination = prevPin) }
                 }
             )
         }

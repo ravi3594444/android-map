@@ -538,13 +538,15 @@ private fun GoogleMapsSpatialEngine(
         }
 
         val myPos = LatLng(telemetry.latitude, telemetry.longitude)
-        val myMarkerState = rememberUpdatedMarkerState("me_marker", myPos)
-        Marker(
-            state = myMarkerState,
-            title = "You (${if (telemetry.gpsActive && telemetry.internetActive) "Live" else "Offline"})",
-            snippet = "${telemetry.fusedSpeedKmh.roundToInt()} km/h · ±${telemetry.accuracyMeters.roundToInt()} m",
-            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
-        )
+        if (!telemetry.hasLocationPermission) {
+            val myMarkerState = rememberUpdatedMarkerState("me_marker", myPos)
+            Marker(
+                state = myMarkerState,
+                title = "You (${if (telemetry.gpsActive && telemetry.internetActive) "Live" else "Offline"})",
+                snippet = "${telemetry.fusedSpeedKmh.roundToInt()} km/h · ±${telemetry.accuracyMeters.roundToInt()} m",
+                icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+            )
+        }
 
         friends.forEach { friend ->
             val fPos = LatLng(friend.latitude, friend.longitude)

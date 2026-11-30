@@ -488,6 +488,88 @@ fun WaylineHomeScreen(
                         }
                     }
                 }
+            } ?: mapState.customDestination?.let { pin ->
+                val pinDistKm = com.example.data.service.GeoMath.distanceKm(
+                    telemetry.latitude,
+                    telemetry.longitude,
+                    pin.latitude,
+                    pin.longitude
+                )
+                val roadEstKm = com.example.data.service.GeoMath.estimatedRoadDistanceKm(
+                    telemetry.latitude,
+                    telemetry.longitude,
+                    pin.latitude,
+                    pin.longitude
+                )
+                Surface(
+                    color = colors.sheetSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.6.dp, colors.hairlineBorder),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(start = WaylineDimens.ScreenGutter, top = 74.dp, end = 76.dp)
+                        .testTag("custom_pin_distance_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = WaylineIcons.MapPin,
+                            contentDescription = "Pinned spot",
+                            tint = colors.actionBlue,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                            Text(
+                                text = pin.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.mainText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${com.example.data.service.GeoMath.formatDistance(pinDistKm)} straight · ~${com.example.data.service.GeoMath.formatDistance(roadEstKm)} road",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = colors.actionBlue,
+                                maxLines = 1
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.actionBlue)
+                                .clickable { viewModel.routeToCustomDestination() }
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                                .testTag("route_to_pin_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Route",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onActionBlue
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable { viewModel.clearCustomDestination() }
+                                .testTag("clear_pin_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = WaylineIcons.Close,
+                                contentDescription = "Clear pin",
+                                tint = colors.secondaryText,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             // RIGHT-EDGE COMPACT APPLE MAPS CONTROL RAIL: One-tap 2D/3D + Layers/Tilt + Recenter
