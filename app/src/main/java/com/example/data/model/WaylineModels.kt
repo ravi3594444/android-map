@@ -274,6 +274,16 @@ data class MotionTelemetry(
     val sampleTimestampMs: Long = System.currentTimeMillis()
 )
 
+data class JourneyStopEvent(
+    val id: String,
+    val index: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val startedAtMs: Long,
+    val endedAtMs: Long? = null,
+    val durationMs: Long = 0L
+)
+
 data class StopwatchEtaState(
     val running: Boolean = false,
     val elapsedMs: Long = 0L,
@@ -281,9 +291,17 @@ data class StopwatchEtaState(
     val targetLat: Double? = null,
     val targetLng: Double? = null,
     val distanceKm: Double = 0.0,
+    val traveledDistanceKm: Double = 0.0,
     val estimatedMinutesRemaining: Double? = null,
     val currentFusedSpeedKmh: Double = 0.0,
-    val peakSpeedKmh: Double = 0.0
+    val peakSpeedKmh: Double = 0.0,
+    val minMovingSpeedKmh: Double? = null,
+    val averageSpeedKmh: Double = 0.0,
+    val movingTimeMs: Long = 0L,
+    val stoppedTimeMs: Long = 0L,
+    val isCurrentlyStopped: Boolean = false,
+    val currentStopDurationMs: Long = 0L,
+    val stops: List<JourneyStopEvent> = emptyList()
 )
 
 data class AiAccuracyResult(

@@ -105,6 +105,7 @@ fun TripTabScreen(
     var destinationQuery by remember { mutableStateOf("") }
     var newStopText by remember { mutableStateOf("") }
     var showRouteSteps by remember { mutableStateOf(false) }
+    var showJourneyStops by remember { mutableStateOf(false) }
     var showSensors by remember { mutableStateOf(false) }
     var showStops by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -469,7 +470,13 @@ fun TripTabScreen(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(if (stopwatch.running) colors.liveStatus else colors.secondaryText.copy(alpha = 0.4f))
+                                        .background(
+                                            when {
+                                                stopwatch.running && stopwatch.isCurrentlyStopped -> colors.offlineStatus
+                                                stopwatch.running -> colors.liveStatus
+                                                else -> colors.secondaryText.copy(alpha = 0.4f)
+                                            }
+                                        )
                                 )
                                 Text(
                                     text = stopwatch.targetLabel.ifBlank { "Trip timer" },
@@ -478,6 +485,24 @@ fun TripTabScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (stopwatch.running) {
+                                    Surface(
+                                        color = if (stopwatch.isCurrentlyStopped) colors.offlineStatus.copy(alpha = 0.14f)
+                                        else colors.liveStatus.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Text(
+                                            text = if (stopwatch.isCurrentlyStopped) {
+                                                "Stopped · ${formatShortDuration(stopwatch.currentStopDurationMs)}"
+                                            } else {
+                                                "Moving"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = if (stopwatch.isCurrentlyStopped) colors.offlineStatus else colors.liveStatus,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
                             }
                             if (stopwatch.targetLat != null && stopwatch.targetLng != null) {
                                 TextButton(
@@ -503,10 +528,16 @@ fun TripTabScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(24.dp)
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             TripStatItem(
-                                label = "Distance",
+                                label = "Covered",
+                                value = GeoMath.formatDistance(stopwatch.traveledDistanceKm),
+                                valueColor = colors.mainText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TripStatItem(
+                                label = "Left",
                                 value = GeoMath.formatDistance(stopwatch.distanceKm),
                                 valueColor = colors.mainText,
                                 modifier = Modifier.weight(1f)
@@ -515,6 +546,41 @@ fun TripTabScreen(
                                 label = "ETA",
                                 value = GeoMath.formatEtaMinutes(stopwatch.estimatedMinutesRemaining),
                                 valueColor = colors.actionBlue,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Compact Journey Speed Strip (Now · High · Avg · Low km/h)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.softFill)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            SpeedMiniStat(
+                                label = "Now",
+                                value = formatSpeedValue(stopwatch.currentFusedSpeedKmh),
+                                valueColor = if (stopwatch.isCurrentlyStopped) colors.offlineStatus else colors.actionBlue,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SpeedMiniStat(
+                                label = "High",
+                                value = formatSpeedValue(stopwatch.peakSpeedKmh),
+                                valueColor = colors.mainText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SpeedMiniStat(
+                                label = "Avg",
+                                value = formatSpeedValue(stopwatch.averageSpeedKmh),
+                                valueColor = colors.mainText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SpeedMiniStat(
+                                label = "Low",
+                                value = stopwatch.minMovingSpeedKmh?.let { formatSpeedValue(it) } ?: "—",
+                                valueColor = colors.secondaryText,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -544,6 +610,70 @@ fun TripTabScreen(
                                 progress = aiPrecisionProgress.first,
                                 statusLabel = aiPrecisionProgress.second
                             )
+                        }
+
+                        // Auto-detected Journey Stops (phone accelerometer + GPS)
+                        if (stopwatch.stops.isNotEmpty() || stopwatch.elapsedMs > 0L) {
+                            HorizontalDivider(thickness = WaylineDimens.DividerThickness, color = colors.divider)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 36.dp)
+                                    .clickable { showJourneyStops = !showJourneyStops }
+                                    .testTag("journey_stops_toggle_row"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Detected stops (${stopwatch.stops.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.secondaryText
+                                )
+                                Text(
+                                    text = if (stopwatch.stoppedTimeMs > 0L) {
+                                        "Stopped ${formatShortDuration(stopwatch.stoppedTimeMs)}"
+                                    } else {
+                                        "No stops"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = if (stopwatch.stops.isNotEmpty()) colors.offlineStatus else colors.secondaryText
+                                )
+                            }
+
+                            AnimatedVisibility(visible = showJourneyStops && stopwatch.stops.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    stopwatch.stops.asReversed().forEach { stop ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(colors.softFill)
+                                                .clickable { onOpenTripTargetOnMap(stop.latitude, stop.longitude) }
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Stop #${stop.index}${if (stop.endedAtMs == null) " · Now" else ""}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = colors.mainText
+                                                )
+                                                Text(
+                                                    text = "${formatShortDuration(stop.durationMs)} · ${String.format(Locale.US, "%.4f, %.4f", stop.latitude, stop.longitude)}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    color = colors.secondaryText
+                                                )
+                                            }
+                                            Text(
+                                                text = "Map",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.actionBlue
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         HorizontalDivider(thickness = WaylineDimens.DividerThickness, color = colors.divider)
@@ -841,17 +971,24 @@ fun TripTabScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = entry.destinationLabel,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.mainText,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = entry.destinationLabel,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = colors.mainText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "High ${formatSpeedValue(entry.peakSpeedKmh)} · Avg ${formatSpeedValue(entry.averageSpeedKmh)} km/h · ${entry.stopCount} stop${if (entry.stopCount == 1) "" else "s"}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    color = colors.secondaryText,
+                                                    maxLines = 1
+                                                )
+                                            }
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Text(
-                                                text = "${GeoMath.formatStopwatch(entry.elapsedMs)} · ${GeoMath.formatDistance(entry.distanceKm)}",
+                                                text = "${GeoMath.formatStopwatch(entry.elapsedMs)} · ${GeoMath.formatDistance(if (entry.traveledDistanceKm > 0.01) entry.traveledDistanceKm else entry.distanceKm)}",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                 color = colors.secondaryText
                                             )
@@ -962,6 +1099,44 @@ private fun TripStatItem(
             color = valueColor
         )
     }
+}
+
+@Composable
+private fun SpeedMiniStat(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = WaylineTheme.colors
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.secondaryText
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            color = valueColor,
+            maxLines = 1
+        )
+    }
+}
+
+private fun formatSpeedValue(kmh: Double): String {
+    return if (kmh < 0.1) "0.0" else String.format(Locale.US, "%.1f", kmh)
+}
+
+private fun formatShortDuration(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return if (mins > 0L) String.format(Locale.US, "%dm %02ds", mins, secs) else "${secs}s"
 }
 
 @Composable

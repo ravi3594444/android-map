@@ -15,6 +15,7 @@ import com.example.data.model.DeviceCategory
 import com.example.data.model.FriendLink
 import com.example.data.model.GroupMessage
 import com.example.data.model.GroupMessageType
+import com.example.data.model.JourneyStopEvent
 import com.example.data.model.LiveBeacon
 import com.example.data.model.LocationSourceMode
 import com.example.data.model.MapDetailMode
@@ -106,7 +107,11 @@ data class TripLogEntry(
     val destinationLabel: String,
     val elapsedMs: Long,
     val distanceKm: Double,
+    val traveledDistanceKm: Double = 0.0,
     val peakSpeedKmh: Double,
+    val averageSpeedKmh: Double = 0.0,
+    val minMovingSpeedKmh: Double? = null,
+    val stopCount: Int = 0,
     val recordedAtMs: Long,
     val targetLat: Double?,
     val targetLng: Double?
@@ -393,6 +398,17 @@ class WaylineViewModel(
     private var stopwatchJob: Job? = null
     private var stopwatchAccumulatedMs = 0L
     private var stopwatchLastTickMs = 0L
+    private var journeySpeedWeightedSum = 0.0
+    private var journeyMovingMs = 0L
+    private var journeyStoppedMs = 0L
+    private var journeyTraveledKm = 0.0
+    private var lastJourneyLat: Double? = null
+    private var lastJourneyLng: Double? = null
+    private var stillnessAccumMs = 0L
+    private var motionResumeAccumMs = 0L
+    private var activeStopId: String? = null
+    private var activeStopStartedAtMs = 0L
+    private var journeyStops = mutableListOf<JourneyStopEvent>()
 
     // --- AI PRECISION & MULTI-CITY MEETUP STATE ---
 
@@ -1310,6 +1326,10 @@ class WaylineViewModel(
         }
 
         stopwatchLastTickMs = System.currentTimeMillis()
+        if (lastJourneyLat == null && (telemetry.value.latitude != 0.0 || telemetry.value.longitude != 0.0)) {
+            lastJourneyLat = telemetry.value.latitude
+            lastJourneyLng = telemetry.value.longitude
+        }
         _stopwatchState.update { it.copy(running = true) }
         stopwatchJob?.cancel()
         stopwatchJob = viewModelScope.launch {
@@ -1325,6 +1345,97 @@ class WaylineViewModel(
                 val movingFriend = (friendsState.value as? UiState.Success)?.data
                     ?.firstOrNull { it.link.friendUid == trackedFriendUid }
 
+                // Accumulate actual distance traveled while filtering GPS stationary jitter
+                val prevLat = lastJourneyLat
+                val prevLng = lastJourneyLng
+                if (prevLat != null && prevLng != null && (t.latitude != 0.0 || t.longitude != 0.0)) {
+                    val stepKm = GeoMath.distanceKm(prevLat, prevLng, t.latitude, t.longitude)
+                    val minNoiseKm = (t.accuracyMeters.coerceIn(5.0, 25.0) * 0.6) / 1000.0
+                    if (stepKm >= minNoiseKm && stepKm <= 0.5) {
+                        journeyTraveledKm += stepKm
+                        lastJourneyLat = t.latitude
+                        lastJourneyLng = t.longitude
+                    }
+                } else if (t.latitude != 0.0 || t.longitude != 0.0) {
+                    lastJourneyLat = t.latitude
+                    lastJourneyLng = t.longitude
+                }
+
+                // Fuse GPS speed with phone accelerometer stillness/motion sensing
+                val accelStill = t.isStationary || t.accelLinearMs2 < 0.35
+                val gpsStill = t.fusedSpeedKmh < 1.2
+                val rawStillNow = gpsStill && accelStill
+
+                if (rawStillNow) {
+                    stillnessAccumMs += delta
+                    motionResumeAccumMs = 0L
+                    // Confirm a real stop after 4 seconds of accelerometer + GPS stillness
+                    if (stillnessAccumMs >= 4_000L && activeStopId == null) {
+                        val stopId = UUID.randomUUID().toString()
+                        activeStopId = stopId
+                        activeStopStartedAtMs = now - stillnessAccumMs
+                        val newStop = JourneyStopEvent(
+                            id = stopId,
+                            index = journeyStops.size + 1,
+                            latitude = t.latitude,
+                            longitude = t.longitude,
+                            startedAtMs = activeStopStartedAtMs,
+                            endedAtMs = null,
+                            durationMs = stillnessAccumMs
+                        )
+                        journeyStops.add(newStop)
+                        journeyStoppedMs += stillnessAccumMs
+                    } else if (activeStopId != null) {
+                        journeyStoppedMs += delta
+                        val idx = journeyStops.indexOfLast { it.id == activeStopId }
+                        if (idx >= 0) {
+                            val existing = journeyStops[idx]
+                            journeyStops[idx] = existing.copy(
+                                durationMs = (now - existing.startedAtMs).coerceAtLeast(0L)
+                            )
+                        }
+                    }
+                } else {
+                    if (activeStopId != null) {
+                        motionResumeAccumMs += delta
+                        if (motionResumeAccumMs >= 1_000L) {
+                            val idx = journeyStops.indexOfLast { it.id == activeStopId }
+                            if (idx >= 0) {
+                                val existing = journeyStops[idx]
+                                journeyStops[idx] = existing.copy(
+                                    endedAtMs = now,
+                                    durationMs = (now - existing.startedAtMs).coerceAtLeast(0L)
+                                )
+                            }
+                            activeStopId = null
+                            stillnessAccumMs = 0L
+                            motionResumeAccumMs = 0L
+                        }
+                    } else {
+                        stillnessAccumMs = 0L
+                    }
+                }
+
+                val isCurrentlyStopped = activeStopId != null
+                val liveMeasuredSpeedKmh = when {
+                    isCurrentlyStopped -> 0.0
+                    t.fusedSpeedKmh >= 0.8 -> t.fusedSpeedKmh
+                    !accelStill && t.accelLinearMs2 >= 0.45 -> (t.accelLinearMs2 * 5.2).coerceIn(1.5, 30.0)
+                    else -> t.fusedSpeedKmh
+                }
+
+                if (!isCurrentlyStopped && liveMeasuredSpeedKmh >= 1.0) {
+                    journeyMovingMs += delta
+                    journeySpeedWeightedSum += liveMeasuredSpeedKmh * delta.toDouble()
+                }
+
+                val avgSpeedKmh = if (journeyMovingMs > 0L) {
+                    journeySpeedWeightedSum / journeyMovingMs.toDouble()
+                } else 0.0
+
+                val activeStopDuration = activeStopId?.let { (now - activeStopStartedAtMs).coerceAtLeast(0L) } ?: 0L
+                val stopsSnapshot = journeyStops.toList()
+
                 _stopwatchState.update { current ->
                     val tgtLat = movingFriend?.latitude ?: current.targetLat
                     val tgtLng = movingFriend?.longitude ?: current.targetLng
@@ -1332,21 +1443,35 @@ class WaylineViewModel(
                         GeoMath.distanceKm(t.latitude, t.longitude, tgtLat, tgtLng)
                     } else current.distanceKm
 
-                    val effectiveSpeedKmh = when {
-                        t.fusedSpeedKmh >= 1.5 -> t.fusedSpeedKmh
-                        t.accelLinearMs2 >= 0.4 -> (t.accelLinearMs2 * 8.0).coerceIn(3.5, 45.0)
+                    val effectiveEtaSpeedKmh = when {
+                        liveMeasuredSpeedKmh >= 1.5 -> liveMeasuredSpeedKmh
+                        avgSpeedKmh >= 1.5 -> avgSpeedKmh
                         else -> 5.0
                     }
-                    val etaMin = (distKm / effectiveSpeedKmh) * 60.0
+                    val etaMin = (distKm / effectiveEtaSpeedKmh) * 60.0
+                    val updatedMinSpeed = if (!isCurrentlyStopped && liveMeasuredSpeedKmh >= 1.0) {
+                        current.minMovingSpeedKmh?.let { minOf(it, liveMeasuredSpeedKmh) } ?: liveMeasuredSpeedKmh
+                    } else {
+                        current.minMovingSpeedKmh
+                    }
+
                     current.copy(
                         running = true,
                         elapsedMs = stopwatchAccumulatedMs,
                         targetLat = tgtLat,
                         targetLng = tgtLng,
                         distanceKm = distKm,
+                        traveledDistanceKm = journeyTraveledKm,
                         estimatedMinutesRemaining = etaMin,
-                        currentFusedSpeedKmh = t.fusedSpeedKmh,
-                        peakSpeedKmh = maxOf(current.peakSpeedKmh, t.fusedSpeedKmh)
+                        currentFusedSpeedKmh = liveMeasuredSpeedKmh,
+                        peakSpeedKmh = maxOf(current.peakSpeedKmh, liveMeasuredSpeedKmh),
+                        minMovingSpeedKmh = updatedMinSpeed,
+                        averageSpeedKmh = avgSpeedKmh,
+                        movingTimeMs = journeyMovingMs,
+                        stoppedTimeMs = journeyStoppedMs,
+                        isCurrentlyStopped = isCurrentlyStopped,
+                        currentStopDurationMs = activeStopDuration,
+                        stops = stopsSnapshot
                     )
                 }
             }
@@ -1362,14 +1487,24 @@ class WaylineViewModel(
     fun resetStopwatch() {
         val current = _stopwatchState.value
         val previousMs = stopwatchAccumulatedMs
-        val previousPeak = current.peakSpeedKmh
+        val previousState = current
+        val prevSpeedSum = journeySpeedWeightedSum
+        val prevMovingMs = journeyMovingMs
+        val prevStoppedMs = journeyStoppedMs
+        val prevTraveledKm = journeyTraveledKm
+        val prevStops = journeyStops.toList()
+
         val savedEntry = if (current.elapsedMs >= 1000L) {
             TripLogEntry(
                 id = UUID.randomUUID().toString(),
                 destinationLabel = current.targetLabel.ifBlank { "Live trip" },
                 elapsedMs = current.elapsedMs,
                 distanceKm = current.distanceKm,
+                traveledDistanceKm = current.traveledDistanceKm,
                 peakSpeedKmh = current.peakSpeedKmh,
+                averageSpeedKmh = current.averageSpeedKmh,
+                minMovingSpeedKmh = current.minMovingSpeedKmh,
+                stopCount = current.stops.size,
                 recordedAtMs = System.currentTimeMillis(),
                 targetLat = current.targetLat,
                 targetLng = current.targetLng
@@ -1380,8 +1515,31 @@ class WaylineViewModel(
         }
         pauseStopwatch()
         stopwatchAccumulatedMs = 0L
+        journeySpeedWeightedSum = 0.0
+        journeyMovingMs = 0L
+        journeyStoppedMs = 0L
+        journeyTraveledKm = 0.0
+        lastJourneyLat = null
+        lastJourneyLng = null
+        stillnessAccumMs = 0L
+        motionResumeAccumMs = 0L
+        activeStopId = null
+        activeStopStartedAtMs = 0L
+        journeyStops.clear()
+
         _stopwatchState.update {
-            it.copy(elapsedMs = 0L, peakSpeedKmh = 0.0)
+            it.copy(
+                elapsedMs = 0L,
+                traveledDistanceKm = 0.0,
+                peakSpeedKmh = 0.0,
+                minMovingSpeedKmh = null,
+                averageSpeedKmh = 0.0,
+                movingTimeMs = 0L,
+                stoppedTimeMs = 0L,
+                isCurrentlyStopped = false,
+                currentStopDurationMs = 0L,
+                stops = emptyList()
+            )
         }
         if (previousMs >= 1000L) {
             pushToast(
@@ -1389,7 +1547,12 @@ class WaylineViewModel(
                 actionLabel = "Undo",
                 onAction = {
                     stopwatchAccumulatedMs = previousMs
-                    _stopwatchState.update { it.copy(elapsedMs = previousMs, peakSpeedKmh = previousPeak) }
+                    journeySpeedWeightedSum = prevSpeedSum
+                    journeyMovingMs = prevMovingMs
+                    journeyStoppedMs = prevStoppedMs
+                    journeyTraveledKm = prevTraveledKm
+                    journeyStops = prevStops.toMutableList()
+                    _stopwatchState.value = previousState.copy(running = false)
                     if (savedEntry != null) {
                         _tripHistory.update { list -> list.filterNot { it.id == savedEntry.id } }
                     }
