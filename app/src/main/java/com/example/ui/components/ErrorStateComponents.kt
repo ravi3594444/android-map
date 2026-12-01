@@ -47,6 +47,16 @@ object FriendlyErrorMapper {
         if (text.isBlank()) return fallback
         val lower = text.lowercase()
         return when {
+            "gemini_api_key" in lower || "ai endpoint not deployed" in lower || "sign in with google to use ai" in lower ->
+                text
+            "too many ai requests" in lower ->
+                text
+            "app check" in lower || "appcheck" in lower || "attestation" in lower || "recaptcha" in lower ||
+                ("403" in lower && ("firebase" in lower || "gemini" in lower || "ai" in lower)) ->
+                "AI request was blocked by security verification (${text.take(140)})."
+            "firebasevertexai" in lower || "generativelanguage" in lower ||
+                ("api" in lower && ("not enabled" in lower || "has not been used" in lower)) ->
+                "Gemini API is not enabled on this project yet (${text.take(140)})."
             "permission_denied" in lower || "missing or insufficient permissions" in lower ->
                 "You don't have access to this data right now. Try signing in again or refreshing."
             "unavailable" in lower || "failed to connect" in lower || "unable to resolve host" in lower ||
@@ -60,7 +70,7 @@ object FriendlyErrorMapper {
                 "The service is briefly busy. Please wait a moment and try again."
             "credential" in lower || "no google account" in lower ->
                 "No Google account was found on this device. Add one in Settings to sign in."
-            text.length > 180 -> fallback
+            text.length > 260 -> text.take(257) + "…"
             else -> text
         }
     }

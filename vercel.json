@@ -4,6 +4,11 @@
   "installCommand": "if [ -f web/package.json ]; then npm --prefix web install; elif [ -f ../web/package.json ]; then npm --prefix ../web install; else npm install; fi",
   "buildCommand": "if [ -f web/package.json ]; then npm --prefix web run build && rm -rf dist && cp -r web/dist dist; elif [ -f ../web/package.json ]; then npm --prefix ../web run build && rm -rf dist && cp -r ../web/dist dist; else npm run build; fi",
   "outputDirectory": "dist",
+  "functions": {
+    "api/ai.js": {
+      "maxDuration": 60
+    }
+  },
   "headers": [
     {
       "source": "/assets/(.*)",

@@ -57,13 +57,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // STEP 1: Mandatory App Check configuration with launch intent BEFORE Compose UI or Firebase calls
+        configureAppCheck(this, intent)
+
         // Pre-warm Google Maps renderer immediately in parallel with splash so map loads fast
         runCatching {
             MapsInitializer.initialize(applicationContext, MapsInitializer.Renderer.LATEST) { }
         }
-
-        // STEP 1: Mandatory App Check configuration with launch intent BEFORE Compose UI or Firebase calls
-        configureAppCheck(this, intent)
 
         if (intent?.getBooleanExtra(CoPilotAppWidgetProvider.EXTRA_OPEN_COPILOT, false) == true) {
             widgetCoPilotTrigger.intValue += 1
